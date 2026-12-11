@@ -29,7 +29,7 @@ rand = "0.8"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 hound = "3.5"
-symphonia = { version = "0.5.5", features = ["mp3", "wav", "flac", "ogg", "vorbis", "aac"] }
+symphonia = { version = "0.5.5", features = ["mp3", "wav", "flac", "ogg", "vorbis", "aac", "isomp4"] }
 base64 = "0.22"
 thiserror = "2"
 urlencoding = "2"
