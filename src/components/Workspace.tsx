@@ -6,9 +6,11 @@ import {
   CircleStop,
   LoaderCircle,
   Mic,
+  Pencil,
   Plus,
   Settings2,
   Users,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { audioUrl, chooseAudioFile, previewBuiltinMusic, transcribeRecording } from "../lib/api";
@@ -74,12 +76,24 @@ export function Workspace({
   const [activeLineId, setActiveLineId] = useState<string | null>(project.lines[0]?.id ?? null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(project.title);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setActiveLineId(project.lines[0]?.id ?? null);
+    setDraftTitle(project.title);
+    setRenaming(false);
   }, [project.id]);
+
+  const commitRename = () => {
+    const title = draftTitle.trim();
+    if (title && title !== project.title) {
+      onProjectChange({ ...project, title });
+    }
+    setRenaming(false);
+  };
 
   useEffect(() => {
     return () => {
@@ -368,8 +382,53 @@ export function Workspace({
                 </span>
               </div>
               <div className="sp-project-heading__row">
-                <div>
-                  <h1>{project.title}</h1>
+                <div className="sp-project-heading__main">
+                  {renaming ? (
+                    <div className="sp-title-edit">
+                      <input
+                        className="sp-title-input"
+                        value={draftTitle}
+                        onChange={(event) => setDraftTitle(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") commitRename();
+                          if (event.key === "Escape") {
+                            setDraftTitle(project.title);
+                            setRenaming(false);
+                          }
+                        }}
+                        autoFocus
+                        aria-label="项目标题"
+                        spellCheck={false}
+                      />
+                      <button type="button" onClick={commitRename} aria-label="保存标题">
+                        <Check size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setDraftTitle(project.title);
+                          setRenaming(false);
+                        }}
+                        aria-label="取消重命名"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="sp-title-line">
+                      <h1>{project.title}</h1>
+                      <button
+                        type="button"
+                        className="sp-rename-button"
+                        onClick={() => setRenaming(true)}
+                        title="重命名项目"
+                        aria-label="重命名项目"
+                      >
+                        <Pencil size={13} strokeWidth={1.7} />
+                      </button>
+                    </div>
+                  )}
                   <p>{project.description || project.subtitle}</p>
                 </div>
                 <div className="sp-project-heading__registry">

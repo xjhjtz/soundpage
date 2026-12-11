@@ -3721,3 +3721,73 @@ select {
 .sp-project-card {
   min-height: 272px;
 }
+
+.sp-project-heading__main {
+  min-width: 0;
+  flex: 1;
+}
+.sp-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sp-title-line h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sp-rename-button {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted-2);
+  border: 1px solid transparent;
+  opacity: 0;
+  flex: 0 0 auto;
+  transition: opacity 0.16s, background 0.16s, border-color 0.16s, color 0.16s;
+}
+.sp-project-heading__row:hover .sp-rename-button,
+.sp-rename-button:focus-visible {
+  opacity: 1;
+}
+.sp-rename-button:hover {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--line);
+}
+.sp-title-edit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 760px;
+}
+.sp-title-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 3px;
+  border: 0;
+  border-bottom: 1px solid var(--accent);
+  background: transparent;
+  color: var(--ink);
+  font-size: clamp(30px, 3vw, 42px);
+  line-height: 1.03;
+  font-weight: 560;
+  letter-spacing: -0.038em;
+}
+.sp-title-edit button {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.sp-title-edit button:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
