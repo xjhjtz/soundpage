@@ -1,6 +1,36 @@
-# 声页 · SoundPage
+<p align="center">
+  <a href="https://github.com/xjhjtz/soundpage">
+    <img src="docs/brand/banner.png" alt="声页 · SoundPage — 英语听力材料合成工作台" width="100%" />
+  </a>
+</p>
 
-面向英语教材与考试听力的桌面合成工作台。把台词、男女声、句间停顿、听力前音乐和导出整轨放在同一个工程里，不再在文档、网页 TTS、剪辑软件之间来回搬运。
+<p align="center">
+  <a href="https://github.com/xjhjtz/soundpage/releases/latest">
+    <img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%E5%AE%89%E8%A3%85%E5%8C%85-BB4C34?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows 安装包" />
+  </a>
+  <a href="https://github.com/xjhjtz/soundpage/releases">
+    <img src="https://img.shields.io/github/v/release/xjhjtz/soundpage?style=for-the-badge&color=405D50" alt="最新版本" />
+  </a>
+  <a href="https://github.com/xjhjtz/soundpage">
+    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-1C1A16?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
+  </a>
+</p>
+
+<p align="center">
+  面向英语教材与考试听力的桌面合成工作台。<br />
+  把台词、男女声、句间停顿、听力前音乐和导出整轨放在同一个工程里。
+</p>
+
+## 下载 Windows 版
+
+| 文件 | 适用场景 |
+| --- | --- |
+| [SoundPage_0.1.0_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.1.0_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
+| [SoundPage_0.1.0_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.1.0_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
+
+- 系统：Windows 10 / 11 x64；需要 WebView2 Runtime（Win11 通常已内置）。
+- 当前安装包未做代码签名，Windows SmartScreen 可能出现提示；选择「更多信息 → 仍要运行」。
+- 其他平台的构建请从源码执行下方命令。
 
 ![workspace](docs/screenshots/workspace.png)
 
@@ -43,9 +73,11 @@
 - Windows：Visual Studio Build Tools（C++ 桌面开发）+ WebView2 Runtime
 - 首次运行 Edge TTS 需要联网；其他供应商需要各自的 API Key
 
-### 安装
+### 从源码运行
 
 ```powershell
+git clone https://github.com/xjhjtz/soundpage.git
+cd soundpage
 pnpm install
 ```
 
@@ -168,6 +200,12 @@ soundpage/
 - MiniMax、Qwen、GLM、MiMo、DeepSeek 的接口格式按 2026-12 文档实现，供应商更新后可在设置中修改 Base URL 与模型，必要时调整对应适配器。
 - 录音转写是辅助导入流程，句间切分基于英文标点；导入后请人工校对。
 - 浏览器预览模式没有真实音频，仅用于 UI 评审。
+
+## 项目与反馈
+
+- GitHub：<https://github.com/xjhjtz/soundpage>
+- 问题反馈：<https://github.com/xjhjtz/soundpage/issues>
+- 版本记录：[CHANGELOG.md](CHANGELOG.md)
 
 ## 第三方与许可
 

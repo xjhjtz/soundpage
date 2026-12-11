@@ -4,6 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "description": "声页 · 英语听力合成工作台",
+  "homepage": "https://github.com/xjhjtz/soundpage#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xjhjtz/soundpage.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xjhjtz/soundpage/issues"
+  },
+  "license": "MIT",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
