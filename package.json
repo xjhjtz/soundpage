@@ -1,7 +1,7 @@
 {
   "name": "soundpage",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "声页 · 英语听力合成工作台",
   "homepage": "https://github.com/xjhjtz/soundpage#readme",

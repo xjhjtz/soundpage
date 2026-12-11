@@ -8,6 +8,7 @@ import {
   Mic,
   Pencil,
   Plus,
+  ScanText,
   Settings2,
   Users,
   X,
@@ -29,9 +30,17 @@ import {
   estimateProjectMs,
   formatDuration,
 } from "../lib/utils";
+import {
+  toScriptLines,
+  type ParsedScriptImport,
+} from "../lib/scriptImport";
 import { ScriptEditor } from "./ScriptEditor";
 import { TimelineDock } from "./TimelineDock";
 import { Inspector } from "./Inspector";
+import {
+  ImportScriptDialog,
+  type ImportApplyOptions,
+} from "./ImportScriptDialog";
 import { Button, IconButton, useToast } from "./ui";
 
 interface WorkspaceProps {
@@ -76,6 +85,7 @@ export function Workspace({
   const [activeLineId, setActiveLineId] = useState<string | null>(project.lines[0]?.id ?? null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(project.title);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
@@ -85,6 +95,7 @@ export function Workspace({
     setActiveLineId(project.lines[0]?.id ?? null);
     setDraftTitle(project.title);
     setRenaming(false);
+    setImportOpen(false);
   }, [project.id]);
 
   const commitRename = () => {
@@ -300,6 +311,40 @@ export function Workspace({
     }
   };
 
+  const importLines = (parsed: ParsedScriptImport, options: ImportApplyOptions) => {
+    const imported = toScriptLines(parsed.lines, newLineId);
+    const existingHasContent = project.lines.some((line) => line.text.trim());
+    const baseLines =
+      options.destination === "append" && existingHasContent ? project.lines : [];
+    const lines = [...baseLines, ...imported];
+    const nextSettings = options.updateMeta
+      ? { ...project.settings, mode: parsed.mode }
+      : project.settings;
+    const next: Project = {
+      ...project,
+      title: options.updateMeta && parsed.title ? parsed.title : project.title,
+      subtitle:
+        options.updateMeta && parsed.subtitle ? parsed.subtitle : project.subtitle,
+      level: options.updateMeta && parsed.level ? parsed.level : project.level,
+      unit: options.updateMeta && parsed.unit ? parsed.unit : project.unit,
+      description:
+        options.updateMeta && parsed.description
+          ? parsed.description
+          : project.description,
+      lines,
+      settings: nextSettings,
+    };
+    onProjectChange(next);
+    setActiveLineId(imported[0]?.id ?? null);
+    setImportOpen(false);
+    showToast(
+      `${options.destination === "replace" ? "已替换为" : "已追加"} ${
+        parsed.lines.length
+      } 句台词。`,
+      "success",
+    );
+  };
+
   const providerConfigured = activeProviderConfigured(project.settings.providerId, settings.providers);
   const provider = catalog.find((item) => item.id === project.settings.providerId);
   const latestRender = project.renders[0] ?? null;
@@ -459,10 +504,24 @@ export function Workspace({
                 <Button
                   variant="ghost"
                   size="sm"
+                  icon={ScanText}
+                  onClick={() => setImportOpen(true)}
+                  disabled={rendering}
+                >
+                  导入台词
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   icon={Mic}
                   loading={transcribing}
                   onClick={transcribe}
                   disabled={!provider?.supportsAsr || rendering}
+                  title={
+                    provider?.supportsAsr
+                      ? "从录音转写英语台词"
+                      : "当前供应商不支持转写，请切换到 Qwen、MiMo 或 OpenAI"
+                  }
                 >
                   录音转写
                 </Button>
@@ -517,6 +576,12 @@ export function Workspace({
             onOpenOutput={onOpenOutput}
           />
         </div>
+
+        <ImportScriptDialog
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          onImport={importLines}
+        />
 
         <Inspector
           project={project}

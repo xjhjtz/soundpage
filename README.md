@@ -25,8 +25,8 @@
 
 | 文件 | 适用场景 |
 | --- | --- |
-| [SoundPage_0.1.0_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.1.0_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
-| [SoundPage_0.1.0_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.1.0_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
+| [SoundPage_0.2.0_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.2.0_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
+| [SoundPage_0.2.0_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.2.0_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
 
 - 系统：Windows 10 / 11 x64；需要 WebView2 Runtime（Win11 通常已内置）。
 - 当前安装包未做代码签名，Windows SmartScreen 可能出现提示；选择「更多信息 → 仍要运行」。
@@ -43,7 +43,21 @@
 - **逐句缓存**：文本、供应商、模型、音色、语速、音调共同决定缓存键；改一句只重合成一句。
 - **整轨导出**：按句合成 → 解码为 24 kHz 单声道 → 铺入停顿与前奏 → 峰值归一 → 16-bit WAV。
 - **录音转写**：Qwen、MiMo、OpenAI 支持从录音转写英文句子，直接追加到当前脚本。
+- **视觉 AI 导入台词**：内置结构化 Prompt。把 Prompt 和教材听力图片一起发给任何支持图片的 AI，再把它返回的 JSON 粘贴/拖回应用，即可预览、替换或追加台词。
 - **7 个语音入口**：Microsoft Edge TTS、小米 MiMo、DeepSeek、MiniMax、通义 Qwen TTS/ASR、智谱 GLM-TTS、任意 OpenAI 兼容网关。
+
+## 从听力图片导入台词
+
+不需要手写 JSON：
+
+1. 在台词工具栏点击 **导入台词**。
+2. 复制内置 Prompt，和听力图片一起发给支持视觉的 AI（ChatGPT、Claude、Gemini、豆包等均可）。
+3. 把 AI 返回的 JSON 粘贴回来，或直接拖入 `.json` 文件。
+4. 预览标题、句数、男女声分布，选择 **替换现有台词** 或 **追加到末尾**，导入。
+
+导入器兼容 Markdown 代码块、缺失的停顿字段、`pause` 秒数写法和未标注说话人的情况；替换与追加都会保留当前工程的声音、片头与导出设置。
+
+![导入台词](docs/screenshots/import-script.png)
 
 ## 工程截图
 
