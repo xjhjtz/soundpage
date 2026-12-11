@@ -1,0 +1,176 @@
+# 声页 · SoundPage
+
+面向英语教材与考试听力的桌面合成工作台。把台词、男女声、句间停顿、听力前音乐和导出整轨放在同一个工程里，不再在文档、网页 TTS、剪辑软件之间来回搬运。
+
+![workspace](docs/screenshots/workspace.png)
+
+## 能做什么
+
+- **教材式对话合成**：每句独立分配男声 / 女声，也可以切换为单人朗读。
+- **句间停顿可调**：逐句暂停 0–4 秒，带预设与“全部设为”；结尾留白单独设置。
+- **听力前音乐**：三首原创程序化片头（晨光序曲 / 纸页微风 / 静场提示），也可导入本地 MP3 / WAV / FLAC / OGG / M4A。
+- **多项目管理**：项目库、新建、复制、删除、最近编辑、自动保存；每个项目保存自己的脚本、声音设置与导出记录。
+- **逐句缓存**：文本、供应商、模型、音色、语速、音调共同决定缓存键；改一句只重合成一句。
+- **整轨导出**：按句合成 → 解码为 24 kHz 单声道 → 铺入停顿与前奏 → 峰值归一 → 16-bit WAV。
+- **录音转写**：Qwen、MiMo、OpenAI 支持从录音转写英文句子，直接追加到当前脚本。
+- **7 个语音入口**：Microsoft Edge TTS、小米 MiMo、DeepSeek、MiniMax、通义 Qwen TTS/ASR、智谱 GLM-TTS、任意 OpenAI 兼容网关。
+
+## 工程截图
+
+| 项目库 | 声音与接口 |
+| --- | --- |
+| ![library](docs/screenshots/library.png) | ![settings](docs/screenshots/settings.png) |
+
+| 逐句停顿 | 合成进度 |
+| --- | --- |
+| ![gap](docs/screenshots/gap-editor.png) | ![render](docs/screenshots/rendering.png) |
+
+## 技术栈
+
+- **桌面壳**：Tauri 2.13（Rust）
+- **界面**：React 19 + TypeScript + Vite 8
+- **动效**：Motion / Framer Motion + 本机 Amicro 组件（`FadeUp`、`Stagger`、`CountUp`、`TextReveal`）
+- **音频**：Symphonia（MP3 / WAV / FLAC / OGG / M4A 解码）+ Hound（WAV 写入）
+- **网络**：Reqwest + SChannel（Windows 原生 TLS，避免 C 工具链依赖）+ Tokio Tungstenite（Edge TTS WebSocket）
+- **存储**：本地 JSON 工程 + 本地逐句 WAV 缓存，不依赖云数据库
+
+## 本地启动
+
+### 环境
+
+- Node.js 20+、pnpm 10+
+- Rust stable（1.92+）
+- Windows：Visual Studio Build Tools（C++ 桌面开发）+ WebView2 Runtime
+- 首次运行 Edge TTS 需要联网；其他供应商需要各自的 API Key
+
+### 安装
+
+```powershell
+pnpm install
+```
+
+### 浏览器设计预览（合成会使用模拟数据）
+
+```powershell
+pnpm dev
+# http://127.0.0.1:1420
+```
+
+浏览器模式用于查看与调整界面，不会真正调用 TTS。右下角会显示 `DESIGN PREVIEW`。
+
+### 运行完整桌面端
+
+```powershell
+.\scripts\dev.ps1
+```
+
+或：
+
+```powershell
+pnpm tauri:dev
+```
+
+> 当前工作区 `D:\Agent工作区严禁放入任何必要文件` 带有 **Low Mandatory Level（低完整性）** 标记，WebView2 在该目录内启动会返回 `0x800700AA`。`scripts/dev.ps1` 已把 Cargo 目标目录移到 `%LOCALAPPDATA%\SoundPageStudio\target`，因此生成的 `soundpage.exe` 不再位于低完整性目录，可以正常创建 WebView2。若你把工程复制到普通目录，直接 `pnpm tauri:dev` 也可以。
+
+### 构建与启动
+
+```powershell
+# 构建 release，输出目录在 %LOCALAPPDATA%\SoundPageStudio\target
+.\scripts\build.ps1
+
+# 或只生成 Windows 安装包
+.\scripts\build.ps1 --bundles nsis
+
+# 从已构建的 exe 启动（会先复制到普通目录）
+.\启动声页.cmd
+```
+
+安装包默认会安装到普通目录，不受上述低完整性限制。
+
+## 供应商配置
+
+在应用顶部打开 **语音与接口设置**，选择供应商后填写 API Key / Base URL / 模型。
+
+| 供应商 | 默认 Base URL | 默认 TTS 模型 | 说明 |
+| --- | --- | --- | --- |
+| Microsoft Edge TTS | — | `edge` | 免密钥。原生 WebSocket 实现，含 Sec-MS-GEC v2 鉴权。 |
+| 小米 MiMo TTS | `https://api.xiaomimimo.com/v1` | `mimo-v2.5-tts` | OpenAI 兼容 `chat/completions`，音频在 `message.audio.data`。 |
+| DeepSeek TTS | `https://api.deepseek.com` | `tts` | `POST /v1/tools/tts`，WAV 直返；不支持语速。 |
+| MiniMax Speech | `https://api.minimax.cn` | `speech-2.8-hd` | `POST /v1/t2a_v2`，hex 音频自动解码。 |
+| 通义 Qwen | `https://dashscope.aliyuncs.com` | `qwen3-tts-flash` | DashScope multimodal generation；ASR 使用 Qwen3-ASR。 |
+| 智谱 GLM-TTS | `https://open.bigmodel.cn` | `glm-tts` | `POST /api/paas/v4/audio/speech`。 |
+| OpenAI 兼容 | `https://api.openai.com/v1` | `gpt-4o-mini-tts` | 标准 `/v1/audio/speech`，可填任意兼容网关。 |
+
+**ASR 支持**：Qwen、MiMo、OpenAI。录音转写会优先使用当前供应商；未配置密钥或供应商不支持时，界面会提示切换。
+
+### 密钥存储
+
+密钥保存在本机应用数据目录的 `settings.json` 中，不经过任何中转服务器。当前版本没有接入系统钥匙串，因此是**本机明文 JSON**；请勿在共享电脑上保存生产密钥。
+
+## 音频管线
+
+1. 每句以 `provider + model + voice + text + speed + pitch` 生成 SHA-256 缓存键。
+2. 未命中缓存时调用对应 TTS；返回 MP3 / WAV / hex / Base64 / URL 等不同格式，统一解码。
+3. Symphonia 解码后混合为单声道，线性重采样到 **24 kHz**，写为逐句 WAV 缓存。
+4. 生成或读取片头音乐，按音量、淡入、淡出与时长裁切。
+5. 按脚本顺序拼接句子与句间静音，忽略最后一句的 `pauseAfterMs`，使用项目级 `tailMs` 收尾。
+6. 可选峰值归一（约 -1 dBFS），输出 **16-bit / 24 kHz / mono WAV**。
+
+内置片头由 Rust 程序化生成（加法合成 + 延迟混响），无版权音频素材。
+
+## 数据位置
+
+```
+%APPDATA%\com.soundpage.studio\soundpage\
+  settings.json
+  projects\<project-id>.json
+  projects\<project-id>\assets\...
+  cache\lines\<hash>.wav
+  exports\<project-id>\<filename>-<timestamp>.wav
+```
+
+删除项目会同时删除它的资产目录与导出目录。
+
+## 目录结构
+
+```
+soundpage/
+  src/
+    App.tsx                 应用状态、自动保存、渲染编排
+    components/             工作台、项目库、设置、时间线
+    amicro/                 本机 Amicro 组件副本
+    lib/api.ts              Tauri 命令桥 / 浏览器 mock
+    lib/mock.ts             设计预览数据
+    styles.css              设计 token 与全部界面样式
+  src-tauri/src/
+    providers/edge.rs       Edge TTS 原生 WebSocket + 新版 token
+    providers/*            其余供应商适配器
+    providers/asr.rs        Qwen / MiMo / OpenAI 录音转写
+    audio.rs                解码、重采样、合成、WAV 写出
+    commands.rs             逐句合成、整轨渲染、进度事件
+    storage.rs              本地工程与设置持久化
+  scripts/                  低完整性工作区下的 dev/build/run 辅助
+```
+
+## 快捷键
+
+| 快捷键 | 动作 |
+| --- | --- |
+| `Ctrl/⌘ + Enter` | 生成整轨 |
+| `Ctrl/⌘ + S` | 立即保存 |
+| `Enter`（在台词框） | 新建下一句并自动交替说话人 |
+| `Shift + Enter` | 台词内换行 |
+
+## 已知限制
+
+- 当前只导出 WAV，不内置 MP3 / M4A 编码器；如需压缩可在导出后交给 ffmpeg。
+- Edge TTS 使用的是非官方在线朗读接口；微软调整 endpoint 或 token 版本时可能短时失效，接口实现集中在 `providers/edge.rs`。
+- MiniMax、Qwen、GLM、MiMo、DeepSeek 的接口格式按 2026-12 文档实现，供应商更新后可在设置中修改 Base URL 与模型，必要时调整对应适配器。
+- 录音转写是辅助导入流程，句间切分基于英文标点；导入后请人工校对。
+- 浏览器预览模式没有真实音频，仅用于 UI 评审。
+
+## 第三方与许可
+
+- 本项目代码：MIT。
+- Amicro 组件副本来自本机 `personal-homepage/src/components/amicro`，遵循其 MIT 许可；仅保留本项目实际使用的 `FadeUp`、`Stagger`、`CountUp`、`TextReveal`。
+- Outfit 字体来自本机项目 `personal-homepage`，SIL Open Font License。

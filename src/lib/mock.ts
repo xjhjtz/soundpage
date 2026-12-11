@@ -1,0 +1,606 @@
+import type {
+  AppSettings,
+  BootstrapData,
+  ImportedMusic,
+  Project,
+  ProjectCreateInput,
+  ProviderConfig,
+  ProviderInfo,
+  RenderProgress,
+  RenderResult,
+  SynthesisResult,
+  TranscriptionResult,
+  VoiceOption,
+} from "./types";
+
+const STORAGE_KEY = "soundpage.preview.v1";
+const LINE_STORAGE = "soundpage.preview.lines.v1";
+
+const voice = (id: string, label: string, gender: string, locale: string): VoiceOption => ({
+  id,
+  label,
+  gender,
+  locale,
+});
+
+export const mockCatalog: ProviderInfo[] = [
+  {
+    id: "edge",
+    name: "Microsoft Edge TTS",
+    shortName: "EDGE",
+    description: "微软在线神经语音，免密钥，连接稳定，适合快速备稿。",
+    requiresKey: false,
+    supportsAsr: false,
+    defaultBaseUrl: "",
+    models: ["edge"],
+    femaleVoices: [
+      voice("en-GB-SoniaNeural", "Sonia · 英式", "female", "en-GB"),
+      voice("en-GB-LibbyNeural", "Libby · 英式", "female", "en-GB"),
+      voice("en-US-AvaMultilingualNeural", "Ava · 多语", "female", "en-US"),
+      voice("en-US-AriaNeural", "Aria · 美式", "female", "en-US"),
+      voice("en-US-EmmaMultilingualNeural", "Emma · 多语", "female", "en-US"),
+    ],
+    maleVoices: [
+      voice("en-GB-RyanNeural", "Ryan · 英式", "male", "en-GB"),
+      voice("en-GB-ThomasNeural", "Thomas · 英式", "male", "en-GB"),
+      voice("en-US-AndrewMultilingualNeural", "Andrew · 多语", "male", "en-US"),
+      voice("en-US-BrianMultilingualNeural", "Brian · 多语", "male", "en-US"),
+      voice("en-US-GuyNeural", "Guy · 美式", "male", "en-US"),
+    ],
+    note: "无需 API Key。首次请求需要联网，Edge 服务偶有地区性波动。",
+  },
+  {
+    id: "mimo",
+    name: "小米 MiMo TTS",
+    shortName: "MIMO",
+    description: "MiMo-V2.5-TTS，支持自然语言风格控制，英文音色自然。",
+    requiresKey: true,
+    supportsAsr: true,
+    defaultBaseUrl: "https://api.xiaomimimo.com/v1",
+    models: ["mimo-v2.5-tts"],
+    femaleVoices: [
+      voice("Mia", "Mia · 英文女声", "female", "en-US"),
+      voice("Chloe", "Chloe · 英文女声", "female", "en-US"),
+      voice("冰糖", "冰糖 · 中文女声", "female", "zh-CN"),
+    ],
+    maleVoices: [
+      voice("Milo", "Milo · 英文男声", "male", "en-US"),
+      voice("Dean", "Dean · 英文男声", "male", "en-US"),
+      voice("苏打", "苏打 · 中文男声", "male", "zh-CN"),
+    ],
+    note: "请求走 OpenAI 兼容的 chat/completions，音频在 message.audio.data 中返回。",
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek TTS",
+    shortName: "DEEPSEEK",
+    description: "DeepSeek 官方工具 TTS，直接返回 WAV，音色极简。",
+    requiresKey: true,
+    supportsAsr: false,
+    defaultBaseUrl: "https://api.deepseek.com",
+    models: ["tts"],
+    femaleVoices: [voice("stella", "Stella · 默认女声", "female", "multi")],
+    maleVoices: [voice("tide", "Tide · 暗潮男声", "male", "multi")],
+    note: "接口：POST /v1/tools/tts。英文由服务端自动识别，不可调节语速。",
+  },
+  {
+    id: "minimax",
+    name: "MiniMax Speech",
+    shortName: "MINIMAX",
+    description: "Speech 2.8 HD，剧场感强，适合角色对话与分角色朗读。",
+    requiresKey: true,
+    supportsAsr: false,
+    defaultBaseUrl: "https://api.minimax.cn",
+    models: ["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-02-hd"],
+    femaleVoices: [
+      voice("English_Graceful_Lady", "Graceful Lady · 英文", "female", "en-US"),
+      voice("English_radiant_girl", "Radiant Girl · 英文", "female", "en-US"),
+      voice("female-shaonv", "少女 · 中文", "female", "zh-CN"),
+    ],
+    maleVoices: [
+      voice("English_Persuasive_Man", "Persuasive Man · 英文", "male", "en-US"),
+      voice("English_Insightful_Speaker", "Insightful Speaker · 英文", "male", "en-US"),
+      voice("male-qn-qingse", "青涩青年 · 中文", "male", "zh-CN"),
+    ],
+    note: "接口返回 hex 编码音频，导出前自动转 WAV。语速、音调可调。",
+  },
+  {
+    id: "qwen",
+    name: "通义 Qwen TTS / ASR",
+    shortName: "QWEN",
+    description: "Qwen3-TTS Flash 与 Qwen3-ASR Flash，可合成，也可从录音转写脚本。",
+    requiresKey: true,
+    supportsAsr: true,
+    defaultBaseUrl: "https://dashscope.aliyuncs.com",
+    models: ["qwen3-tts-flash", "qwen-tts"],
+    femaleVoices: [
+      voice("Cherry", "Cherry · 英文/中文", "female", "multi"),
+      voice("Serena", "Serena · 英文/中文", "female", "multi"),
+      voice("Chelsie", "Chelsie · 英文/中文", "female", "multi"),
+    ],
+    maleVoices: [
+      voice("Ethan", "Ethan · 英文/中文", "male", "multi"),
+      voice("Dylan", "Dylan · 英文/中文", "male", "multi"),
+    ],
+    note: "TTS 走 DashScope multimodal-generation；ASR 使用录音转写接口。",
+  },
+  {
+    id: "glm",
+    name: "智谱 GLM-TTS",
+    shortName: "GLM",
+    description: "GLM-TTS 超拟人语音，情感与韵律表现好，接口与 OpenAI 相似。",
+    requiresKey: true,
+    supportsAsr: false,
+    defaultBaseUrl: "https://open.bigmodel.cn",
+    models: ["glm-tts"],
+    femaleVoices: [
+      voice("tongtong", "彤彤 · 默认", "female", "zh-CN"),
+      voice("female", "female · 通用女声", "female", "zh-CN"),
+      voice("chuichui", "锤锤 · 女声", "female", "zh-CN"),
+    ],
+    maleVoices: [
+      voice("xiaochen", "小陈 · 男声", "male", "zh-CN"),
+      voice("jam", "Jam · 男声", "male", "zh-CN"),
+      voice("douji", "Douji · 男声", "male", "zh-CN"),
+    ],
+    note: "接口：POST /api/paas/v4/audio/speech，直接返回音频文件。",
+  },
+  {
+    id: "openai",
+    name: "OpenAI 兼容接口",
+    shortName: "OPENAI",
+    description: "标准 /v1/audio/speech，可接入 OpenAI 或任意兼容网关。",
+    requiresKey: true,
+    supportsAsr: true,
+    defaultBaseUrl: "https://api.openai.com/v1",
+    models: ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"],
+    femaleVoices: [
+      voice("coral", "Coral · 女声", "female", "multi"),
+      voice("nova", "Nova · 女声", "female", "en-US"),
+      voice("shimmer", "Shimmer · 女声", "female", "en-US"),
+    ],
+    maleVoices: [
+      voice("onyx", "Onyx · 男声", "male", "en-US"),
+      voice("ash", "Ash · 男声", "male", "en-US"),
+      voice("echo", "Echo · 男声", "male", "en-US"),
+    ],
+    note: "自定义 Base URL 时请包含 /v1；音色 ID 可由网关自行定义。",
+  },
+];
+
+const defaults: ProviderConfig[] = [
+  { id: "edge", baseUrl: "", apiKey: "", model: "edge", asrModel: "", enabled: true },
+  {
+    id: "mimo",
+    baseUrl: "https://api.xiaomimimo.com/v1",
+    apiKey: "",
+    model: "mimo-v2.5-tts",
+    asrModel: "mimo-v2.5-asr",
+    enabled: true,
+  },
+  {
+    id: "deepseek",
+    baseUrl: "https://api.deepseek.com",
+    apiKey: "",
+    model: "tts",
+    asrModel: "",
+    enabled: true,
+  },
+  {
+    id: "minimax",
+    baseUrl: "https://api.minimax.cn",
+    apiKey: "",
+    model: "speech-2.8-hd",
+    asrModel: "",
+    enabled: true,
+  },
+  {
+    id: "qwen",
+    baseUrl: "https://dashscope.aliyuncs.com",
+    apiKey: "",
+    model: "qwen3-tts-flash",
+    asrModel: "qwen3-asr-flash",
+    enabled: true,
+  },
+  {
+    id: "glm",
+    baseUrl: "https://open.bigmodel.cn",
+    apiKey: "",
+    model: "glm-tts",
+    asrModel: "",
+    enabled: true,
+  },
+  {
+    id: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    apiKey: "",
+    model: "gpt-4o-mini-tts",
+    asrModel: "whisper-1",
+    enabled: true,
+  },
+];
+
+const lineId = (n: number) => `ln_seed_${n}`;
+
+const baseSettings = (): Project["settings"] => ({
+  mode: "dialogue",
+  providerId: "edge",
+  model: "edge",
+  voices: {
+    male: "en-GB-RyanNeural",
+    female: "en-GB-SoniaNeural",
+    single: "en-GB-SoniaNeural",
+  },
+  speed: 1,
+  pitch: 0,
+  defaultPauseMs: 700,
+  tailMs: 800,
+  normalize: true,
+  filename: "listening",
+  intro: {
+    enabled: true,
+    source: "dawn",
+    name: "晨光序曲",
+    path: "",
+    gainDb: -14,
+    fadeInMs: 1200,
+    fadeOutMs: 2200,
+    durationMs: 8000,
+  },
+});
+
+function lines(items: Array<[SpeakerAlias, string, number]>, offset = 0) {
+  return items.map(([speaker, text, pauseAfterMs], index) => ({
+    id: lineId(offset + index + 1),
+    speaker,
+    text,
+    pauseAfterMs,
+    audio: null,
+  }));
+}
+
+type SpeakerAlias = "male" | "female";
+
+function seedProjects(): Project[] {
+  const now = new Date().toISOString();
+  const sports: Project = {
+    id: "prj_sports",
+    title: "A Place on the Court",
+    subtitle: "Listening & Speaking · 校园体育",
+    level: "高中英语",
+    unit: "必修一 · Unit 3",
+    description: "一段发生在学校体育中心的报名对话。语速自然，适合作为 Section A 的导入听力。",
+    accent: "clay",
+    createdAt: now,
+    updatedAt: now,
+    settings: { ...baseSettings(), filename: "a-place-on-the-court" },
+    renders: [],
+    lines: lines([
+      ["female", "Good morning, everyone. Welcome to the school sports centre.", 650],
+      ["male", "Excuse me, I'd like to join the badminton club. Is there still a place available?", 700],
+      ["female", "Yes, we have a few places left. Are you a student here?", 550],
+      ["male", "I am. I'm in Grade Ten. How often does the club meet?", 500],
+      ["female", "Every Tuesday and Thursday, from four thirty to six.", 650],
+      ["male", "That works for me. Do I need to bring my own racket?", 500],
+      ["female", "You can borrow one from the front desk, but it's better to bring your own.", 700],
+      ["male", "Great. How much is the membership fee?", 450],
+      ["female", "It's forty yuan a term. You can pay online or at the office.", 650],
+      ["male", "Thanks for your help. I'll sign up this afternoon.", 550],
+      ["female", "You're welcome. See you on the court.", 900],
+    ]),
+  };
+
+  const languages: Project = {
+    id: "prj_languages",
+    title: "Words That Travel",
+    subtitle: "Reading & Listening · 语言与世界",
+    level: "高中英语",
+    unit: "必修一 · Unit 5",
+    description: "单人朗读材料。围绕语言学习与旅行展开，句间留白较长，适合做精听填空。",
+    accent: "pine",
+    createdAt: now,
+    updatedAt: new Date(Date.now() - 86400000).toISOString(),
+    settings: {
+      ...baseSettings(),
+      mode: "single",
+      filename: "words-that-travel",
+      voices: { ...baseSettings().voices, single: "en-US-AvaMultilingualNeural" },
+      intro: {
+        enabled: true,
+        source: "drift",
+        name: "纸页微风",
+        path: "",
+        gainDb: -16,
+        fadeInMs: 1400,
+        fadeOutMs: 2400,
+        durationMs: 7000,
+      },
+    },
+    renders: [],
+    lines: lines(
+      [
+        ["female", "When I was twelve, my family moved to a small town near the coast.", 850],
+        ["female", "At first, I could not understand the local accent at all.", 900],
+        ["female", "My neighbour, Mrs Lane, gave me a notebook and a simple piece of advice.", 700],
+        ["female", "She told me to write down one new word every day, and to use it before sunset.", 850],
+        ["female", "Some days I forgot. Some days I was too shy to speak.", 650],
+        ["female", "But by the end of that year, the notebook was full, and the town no longer felt foreign.", 950],
+        ["female", "That is how a language begins to travel with you.", 1200],
+      ],
+      30,
+    ),
+  };
+
+  const exam: Project = {
+    id: "prj_exam",
+    title: "景听辨 · 周末计划",
+    subtitle: "中考听力模拟 · 场景专项",
+    level: "初中英语",
+    unit: "模拟卷 01 · Section B",
+    description: "短对话场景听辨：时间、地点与交通方式。已按考场节奏预设较短的句间停顿。",
+    accent: "slate",
+    createdAt: now,
+    updatedAt: new Date(Date.now() - 172800000).toISOString(),
+    settings: {
+      ...baseSettings(),
+      defaultPauseMs: 500,
+      filename: "weekend-plan-listening",
+      voices: {
+        male: "en-US-AndrewMultilingualNeural",
+        female: "en-US-AvaMultilingualNeural",
+        single: "en-US-AvaMultilingualNeural",
+      },
+      intro: {
+        enabled: true,
+        source: "hush",
+        name: "静场提示",
+        path: "",
+        gainDb: -18,
+        fadeInMs: 400,
+        fadeOutMs: 900,
+        durationMs: 4500,
+      },
+    },
+    renders: [],
+    lines: lines(
+      [
+        ["male", "Hey, Lily. Are we still meeting at the library on Saturday?", 380],
+        ["female", "I thought we changed it to the science museum.", 320],
+        ["male", "Right, sorry. What time should we meet?", 350],
+        ["female", "Let's meet at the north gate at nine fifteen. The bus takes about twenty minutes.", 380],
+        ["male", "Perfect. I'll bring the tickets.", 300],
+        ["female", "And don't forget your student card. It's cheaper that way.", 500],
+      ],
+      60,
+    ),
+  };
+
+  return [sports, languages, exam];
+}
+
+const listeners = new Set<(progress: RenderProgress) => void>();
+
+function readState(): { projects: Project[]; settings: AppSettings } {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { projects: Project[]; settings: AppSettings };
+      if (parsed.projects?.length) return parsed;
+    }
+  } catch {
+    // Ignore malformed preview state.
+  }
+  const projects = seedProjects();
+  const settings: AppSettings = { providers: defaults, lastProjectId: projects[0].id };
+  writeState(projects, settings);
+  return { projects, settings };
+}
+
+function writeState(projects: Project[], settings: AppSettings) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ projects, settings }));
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function durationFor(text: string) {
+  return Math.max(1100, Math.round((text.split(/\s+/).length / 2.55) * 1000));
+}
+
+export async function mockBootstrap(): Promise<BootstrapData> {
+  const state = readState();
+  const settings = {
+    ...state.settings,
+    providers: defaults.map(
+      (provider) => state.settings.providers.find((item) => item.id === provider.id) ?? provider,
+    ),
+  };
+  return { projects: state.projects, settings, catalog: mockCatalog };
+}
+
+export async function mockSaveProject(project: Project): Promise<Project> {
+  const state = readState();
+  const next = {
+    ...project,
+    updatedAt: new Date().toISOString(),
+  };
+  const projects = state.projects.map((item) => (item.id === project.id ? next : item));
+  writeState(projects, state.settings);
+  return next;
+}
+
+export async function mockCreateProject(input: ProjectCreateInput): Promise<Project> {
+  const state = readState();
+  const project = seedProjects()[0];
+  const now = new Date().toISOString();
+  const created: Project = {
+    ...project,
+    id: `prj_${Date.now()}`,
+    title: input.title,
+    subtitle: input.subtitle || "新建听力材料",
+    level: input.level,
+    unit: input.unit,
+    description: input.description,
+    accent: input.accent,
+    createdAt: now,
+    updatedAt: now,
+    renders: [],
+    lines: [{ id: `ln_${Date.now()}`, speaker: "female", text: "", pauseAfterMs: 700, audio: null }],
+    settings: {
+      ...baseSettings(),
+      mode: input.mode,
+      providerId: input.providerId,
+      model: mockCatalog.find((p) => p.id === input.providerId)?.models[0] ?? "edge",
+      filename: input.title.toLowerCase().replace(/\s+/g, "-"),
+      intro: { ...baseSettings().intro, enabled: false },
+    },
+  };
+  writeState([created, ...state.projects], state.settings);
+  return created;
+}
+
+export async function mockDuplicateProject(id: string): Promise<Project> {
+  const state = readState();
+  const original = state.projects.find((p) => p.id === id);
+  if (!original) throw new Error("找不到项目");
+  const copy: Project = {
+    ...original,
+    id: `prj_${Date.now()}`,
+    title: `${original.title} · 副本`,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    renders: [],
+    lines: original.lines.map((line, index) => ({
+      ...line,
+      id: `ln_copy_${Date.now()}_${index}`,
+      audio: null,
+    })),
+  };
+  writeState([copy, ...state.projects], state.settings);
+  return copy;
+}
+
+export async function mockDeleteProject(id: string): Promise<void> {
+  const state = readState();
+  writeState(
+    state.projects.filter((p) => p.id !== id),
+    state.settings,
+  );
+}
+
+export async function mockSaveSettings(settings: AppSettings): Promise<AppSettings> {
+  const state = readState();
+  writeState(state.projects, settings);
+  return settings;
+}
+
+export async function mockSynthesizeLine(project: Project, lineIdValue: string): Promise<SynthesisResult> {
+  const line = project.lines.find((item) => item.id === lineIdValue);
+  if (!line) throw new Error("找不到该句");
+  await wait(900);
+  return {
+    path: "",
+    durationMs: durationFor(line.text),
+    sizeBytes: 0,
+    cached: false,
+    hash: `preview-${line.id}`,
+  };
+}
+
+export async function mockRenderProject(project: Project): Promise<RenderResult> {
+  const total = project.lines.length;
+  for (let index = 0; index < total; index += 1) {
+    await wait(240);
+    listeners.forEach((listener) =>
+      listener({
+        stage: "synthesize",
+        current: index + 1,
+        total,
+        percent: 4 + (index / total) * 78,
+        message: `正在合成第 ${index + 1} / ${total} 句`,
+        lineId: project.lines[index].id,
+      }),
+    );
+  }
+  listeners.forEach((listener) =>
+    listener({
+      stage: "mix",
+      current: total,
+      total,
+      percent: 88,
+      message: "正在铺排前奏与句间停顿",
+    }),
+  );
+  await wait(700);
+  listeners.forEach((listener) =>
+    listener({
+      stage: "write",
+      current: total,
+      total,
+      percent: 96,
+      message: "正在写入整轨 WAV",
+    }),
+  );
+  await wait(450);
+  const durationMs =
+    (project.settings.intro.enabled ? project.settings.intro.durationMs : 0) +
+    project.lines.reduce(
+      (sum, line, index) =>
+        sum + durationFor(line.text) + (index === project.lines.length - 1 ? 0 : line.pauseAfterMs),
+      0,
+    ) +
+    project.settings.tailMs;
+  const record = {
+    id: `render_${Date.now()}`,
+    filename: `${project.settings.filename || "listening"}-${new Date()
+      .toISOString()
+      .slice(0, 10)}.wav`,
+    path: "",
+    durationMs,
+    sizeBytes: Math.round((durationMs / 1000) * 48000),
+    createdAt: new Date().toISOString(),
+    lineCount: total,
+    providerId: project.settings.providerId,
+    mode: project.settings.mode,
+  };
+  listeners.forEach((listener) =>
+    listener({
+      stage: "done",
+      current: total,
+      total,
+      percent: 100,
+      message: "整轨已生成",
+      previewPath: "",
+    }),
+  );
+  return { record, cachedLines: 0, synthesizedLines: total };
+}
+
+export function mockOnRenderProgress(handler: (progress: RenderProgress) => void) {
+  listeners.add(handler);
+  return () => listeners.delete(handler);
+}
+
+export function mockCancelRender() {
+  // Preview backend is intentionally short; cancellation simply ends progress updates.
+}
+
+export async function mockPreviewMusic(source: string): Promise<string> {
+  await wait(400);
+  return `${LINE_STORAGE}:${source}`;
+}
+
+export async function mockImportMusic(path: string): Promise<ImportedMusic> {
+  return {
+    path,
+    name: path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "自定义前奏",
+    durationMs: 12000,
+  };
+}
+
+export async function mockTranscribe(): Promise<TranscriptionResult> {
+  await wait(1500);
+  return {
+    text: "I'd like to join the badminton club. Is there still a place available?",
+    providerId: "qwen",
+  };
+}

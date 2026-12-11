@@ -1,0 +1,439 @@
+use hound::{SampleFormat, WavSpec, WavWriter};
+use std::f32::consts::PI;
+use std::io::Cursor;
+use std::path::Path;
+use symphonia::core::audio::SampleBuffer;
+use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::errors::Error as SymphoniaError;
+use symphonia::core::formats::FormatOptions;
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+
+pub const SAMPLE_RATE: u32 = 24_000;
+
+pub fn decode_audio(bytes: &[u8], extension_hint: &str) -> Result<Vec<f32>, String> {
+    let source = MediaSourceStream::new(Box::new(Cursor::new(bytes.to_vec())), Default::default());
+    let mut hint = Hint::new();
+    if !extension_hint.is_empty() {
+        hint.with_extension(extension_hint);
+    }
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            source,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|e| format!("无法识别音频格式：{e}"))?;
+    let mut format = probed.format;
+    let track = format
+        .tracks()
+        .iter()
+        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        .ok_or_else(|| "音频中没有可解码的音轨".to_string())?
+        .id;
+    let mut decoder = symphonia::default::get_codecs()
+        .make(
+            &format
+                .tracks()
+                .iter()
+                .find(|t| t.id == track)
+                .ok_or_else(|| "音轨缺失".to_string())?
+                .codec_params,
+            &DecoderOptions::default(),
+        )
+        .map_err(|e| format!("音频解码器初始化失败：{e}"))?;
+
+    let mut mono: Vec<f32> = Vec::new();
+    let mut source_rate = 0u32;
+    loop {
+        let packet = match format.next_packet() {
+            Ok(packet) => packet,
+            Err(SymphoniaError::IoError(err))
+                if err.kind() == std::io::ErrorKind::UnexpectedEof =>
+            {
+                break;
+            }
+            Err(SymphoniaError::ResetRequired) => break,
+            Err(e) => return Err(format!("读取音频帧失败：{e}")),
+        };
+        if packet.track_id() != track {
+            continue;
+        }
+        match decoder.decode(&packet) {
+            Ok(decoded) => {
+                let spec = *decoded.spec();
+                source_rate = spec.rate;
+                let channels = spec.channels.count().max(1);
+                let mut sample_buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
+                sample_buffer.copy_interleaved_ref(decoded);
+                let samples = sample_buffer.samples();
+                mono.reserve(samples.len() / channels);
+                for frame in samples.chunks(channels) {
+                    let sum: f32 = frame.iter().sum();
+                    mono.push(sum / channels as f32);
+                }
+            }
+            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(e) => return Err(format!("解码音频失败：{e}")),
+        }
+    }
+    if mono.is_empty() {
+        return Err("音频为空".into());
+    }
+    if source_rate == 0 {
+        source_rate = SAMPLE_RATE;
+    }
+    Ok(resample_linear(&mono, source_rate, SAMPLE_RATE))
+}
+
+pub fn read_audio_file(path: &str) -> Result<Vec<f32>, String> {
+    let p = Path::new(path);
+    let bytes = std::fs::read(p).map_err(|e| format!("读取音频文件失败：{e}"))?;
+    let ext = p
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    decode_audio(&bytes, &ext)
+}
+
+pub fn duration_ms(samples: &[f32]) -> u32 {
+    ((samples.len() as f64 / SAMPLE_RATE as f64) * 1000.0).round() as u32
+}
+
+pub fn write_wav(path: &Path, samples: &[f32]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let spec = WavSpec {
+        channels: 1,
+        sample_rate: SAMPLE_RATE,
+        bits_per_sample: 16,
+        sample_format: SampleFormat::Int,
+    };
+    let mut writer = WavWriter::create(path, spec).map_err(|e| format!("创建 WAV 失败：{e}"))?;
+    for &sample in samples {
+        let value = (sample.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+        writer
+            .write_sample(value)
+            .map_err(|e| format!("写入 WAV 失败：{e}"))?;
+    }
+    writer
+        .finalize()
+        .map_err(|e| format!("完成 WAV 失败：{e}"))?;
+    Ok(())
+}
+
+fn resample_linear(input: &[f32], from: u32, to: u32) -> Vec<f32> {
+    if from == to || input.is_empty() {
+        return input.to_vec();
+    }
+    let ratio = from as f64 / to as f64;
+    let out_len = ((input.len() as f64) / ratio).round().max(1.0) as usize;
+    let mut out = Vec::with_capacity(out_len);
+    for i in 0..out_len {
+        let pos = i as f64 * ratio;
+        let idx = pos.floor() as usize;
+        let frac = (pos - idx as f64) as f32;
+        let a = input.get(idx).copied().unwrap_or(0.0);
+        let b = input.get(idx + 1).copied().unwrap_or(a);
+        out.push(a + (b - a) * frac);
+    }
+    out
+}
+
+pub fn silence(ms: u32) -> Vec<f32> {
+    vec![0.0; ((SAMPLE_RATE as f64 * ms as f64) / 1000.0).round() as usize]
+}
+
+pub struct ComposeLine<'a> {
+    pub samples: &'a [f32],
+    pub pause_after_ms: u32,
+}
+
+pub struct IntroSpec {
+    pub enabled: bool,
+    pub source: String,
+    pub path: String,
+    pub gain_db: f32,
+    pub fade_in_ms: u32,
+    pub fade_out_ms: u32,
+    pub duration_ms: u32,
+}
+
+pub fn render_intro(spec: &IntroSpec) -> Result<Option<Vec<f32>>, String> {
+    if !spec.enabled {
+        return Ok(None);
+    }
+    let mut samples = if spec.source == "custom" && !spec.path.is_empty() {
+        read_audio_file(&spec.path)?
+    } else {
+        builtin_music(&spec.source, spec.duration_ms.max(3000))
+    };
+    if spec.duration_ms > 0 {
+        let target = ((SAMPLE_RATE as f64 * spec.duration_ms as f64) / 1000.0) as usize;
+        samples.resize(target, 0.0);
+    }
+    let gain = 10f32.powf(spec.gain_db / 20.0);
+    for sample in &mut samples {
+        *sample *= gain;
+    }
+    apply_fades(&mut samples, spec.fade_in_ms, spec.fade_out_ms);
+    Ok(Some(samples))
+}
+
+pub fn compose(
+    lines: &[ComposeLine<'_>],
+    intro: Option<&[f32]>,
+    tail_ms: u32,
+    normalize: bool,
+) -> Vec<f32> {
+    let total: usize = intro.map(|i| i.len()).unwrap_or(0)
+        + lines.iter().map(|line| line.samples.len()).sum::<usize>()
+        + lines
+            .iter()
+            .map(|line| silence(line.pause_after_ms).len())
+            .sum::<usize>()
+        + silence(tail_ms).len();
+    let mut out = Vec::with_capacity(total);
+    if let Some(intro) = intro {
+        out.extend_from_slice(intro);
+    }
+    for line in lines {
+        out.extend_from_slice(line.samples);
+        out.extend(std::iter::repeat_n(0.0, silence(line.pause_after_ms).len()));
+    }
+    out.extend(std::iter::repeat_n(0.0, silence(tail_ms).len()));
+    if normalize {
+        normalize_peak(&mut out, 0.89);
+    }
+    out
+}
+
+pub fn normalize_peak(samples: &mut [f32], target: f32) {
+    let peak = samples
+        .iter()
+        .fold(0.0f32, |acc, sample| acc.max(sample.abs()));
+    if peak > 0.0001 {
+        let gain = target / peak;
+        for sample in samples {
+            *sample = (*sample * gain).clamp(-1.0, 1.0);
+        }
+    }
+}
+
+fn apply_fades(samples: &mut [f32], fade_in_ms: u32, fade_out_ms: u32) {
+    let fade_in = ((SAMPLE_RATE as f64 * fade_in_ms as f64) / 1000.0) as usize;
+    let fade_out = ((SAMPLE_RATE as f64 * fade_out_ms as f64) / 1000.0) as usize;
+    let len = samples.len();
+    for (i, sample) in samples.iter_mut().enumerate() {
+        let mut gain = 1.0;
+        if fade_in > 0 && i < fade_in {
+            gain *= i as f32 / fade_in as f32;
+        }
+        if fade_out > 0 && i + fade_out > len {
+            let remaining = len.saturating_sub(i);
+            gain *= remaining as f32 / fade_out as f32;
+        }
+        *sample *= gain.clamp(0.0, 1.0);
+    }
+}
+
+pub fn builtin_music(source: &str, duration_ms: u32) -> Vec<f32> {
+    let duration = ((SAMPLE_RATE as f64 * duration_ms as f64) / 1000.0) as usize;
+    let mut out = match source {
+        "drift" => render_drift(duration),
+        "hush" => render_hush(duration),
+        _ => render_dawn(duration),
+    };
+    let mut reverb = out.clone();
+    apply_echo(&mut reverb, (SAMPLE_RATE as f32 * 0.19) as usize, 0.26, 2);
+    for (i, sample) in out.iter_mut().enumerate() {
+        *sample = *sample * 0.78 + reverb[i] * 0.22;
+    }
+    normalize_peak(&mut out, 0.72);
+    apply_fades(&mut out, 450, 900);
+    out
+}
+
+fn render_dawn(len: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; len];
+    let chord = [130.81f32, 196.00, 246.94, 329.63];
+    for (i, sample) in out.iter_mut().enumerate() {
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let mut value = 0.0;
+        for (index, freq) in chord.iter().enumerate() {
+            let detune = 1.0 + index as f32 * 0.0013;
+            value += (2.0 * PI * freq * detune * t).sin() * 0.018;
+        }
+        *sample = value;
+    }
+    let notes = [
+        (0.15, 523.25, 2.0),
+        (0.85, 659.25, 1.9),
+        (1.55, 783.99, 2.1),
+        (2.25, 987.77, 2.4),
+        (3.10, 659.25, 2.2),
+        (3.85, 783.99, 2.3),
+        (4.60, 1046.50, 2.6),
+        (5.50, 783.99, 2.4),
+        (6.30, 659.25, 2.6),
+    ];
+    for (start, freq, decay) in notes {
+        add_piano(&mut out, start, freq, decay, 0.13);
+        add_piano(&mut out, start + 0.012, freq * 2.0, decay * 1.2, 0.028);
+    }
+    add_pad(&mut out, 0.0, 330.0, 0.012);
+    out
+}
+
+fn render_drift(len: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; len];
+    for (i, sample) in out.iter_mut().enumerate() {
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let swell = (1.0 - (-t * 0.8).exp()) * (0.8 + 0.2 * (t * 0.35).sin());
+        let pad = (2.0 * PI * 146.83 * t).sin() * 0.02
+            + (2.0 * PI * 220.0 * t).sin() * 0.014
+            + (2.0 * PI * 293.66 * t).sin() * 0.01
+            + (2.0 * PI * 369.99 * t).sin() * 0.008;
+        let air = pseudo_noise(i as u64) * 0.0025;
+        *sample = (pad * swell + air) * 0.9;
+    }
+    let plucks = [
+        (0.5, 587.33, 0.08),
+        (1.8, 880.0, 0.06),
+        (3.0, 739.99, 0.07),
+        (4.4, 587.33, 0.06),
+        (5.6, 987.77, 0.05),
+        (6.6, 880.0, 0.06),
+    ];
+    for (start, freq, amp) in plucks {
+        add_pluck(&mut out, start, freq, amp);
+    }
+    out
+}
+
+fn render_hush(len: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; len];
+    for (i, sample) in out.iter_mut().enumerate() {
+        let t = i as f32 / SAMPLE_RATE as f32;
+        let drone = (2.0 * PI * 98.0 * t).sin() * 0.014 + (2.0 * PI * 146.83 * t).sin() * 0.009;
+        *sample = drone * (1.0 - (-t * 1.2).exp());
+    }
+    add_chime(&mut out, 0.25, 1046.5, 0.11);
+    add_chime(&mut out, 0.28, 1568.0, 0.04);
+    add_chime(&mut out, 2.35, 783.99, 0.09);
+    add_chime(&mut out, 2.38, 1174.66, 0.035);
+    out
+}
+
+fn add_piano(out: &mut [f32], start: f32, freq: f32, decay: f32, amp: f32) {
+    let start_idx = (start * SAMPLE_RATE as f32) as usize;
+    if start_idx >= out.len() {
+        return;
+    }
+    for i in start_idx..out.len() {
+        let t = (i - start_idx) as f32 / SAMPLE_RATE as f32;
+        if t > 6.0 {
+            break;
+        }
+        let envelope = (1.0 - (-t * 90.0).exp()) * (-t * (1.5 / decay)).exp();
+        let tone = (2.0 * PI * freq * t).sin() * 0.62
+            + (2.0 * PI * freq * 2.005 * t).sin() * 0.22
+            + (2.0 * PI * freq * 3.01 * t).sin() * 0.1
+            + (2.0 * PI * freq * 4.02 * t).sin() * 0.045;
+        out[i] += (tone * envelope * amp).tanh() * 0.85;
+    }
+}
+
+fn add_pluck(out: &mut [f32], start: f32, freq: f32, amp: f32) {
+    let start_idx = (start * SAMPLE_RATE as f32) as usize;
+    for i in start_idx..out.len() {
+        let t = (i - start_idx) as f32 / SAMPLE_RATE as f32;
+        if t > 4.0 {
+            break;
+        }
+        let env = (1.0 - (-t * 60.0).exp()) * (-t * 1.4).exp();
+        let tone = (2.0 * PI * freq * t).sin() + 0.25 * (2.0 * PI * freq * 2.01 * t).sin();
+        out[i] += tone * env * amp;
+    }
+}
+
+fn add_pad(out: &mut [f32], start: f32, freq: f32, amp: f32) {
+    let start_idx = (start * SAMPLE_RATE as f32) as usize;
+    for i in start_idx..out.len() {
+        let t = (i - start_idx) as f32 / SAMPLE_RATE as f32;
+        let env = (1.0 - (-t * 0.7).exp()) * (-t * 0.08).exp();
+        let vibrato = 1.0 + 0.002 * (2.0 * PI * 0.28 * t).sin();
+        out[i] += (2.0 * PI * freq * vibrato * t).sin() * env * amp;
+    }
+}
+
+fn add_chime(out: &mut [f32], start: f32, freq: f32, amp: f32) {
+    let start_idx = (start * SAMPLE_RATE as f32) as usize;
+    for i in start_idx..out.len() {
+        let t = (i - start_idx) as f32 / SAMPLE_RATE as f32;
+        if t > 5.0 {
+            break;
+        }
+        let env = (1.0 - (-t * 120.0).exp()) * (-t * 0.9).exp();
+        let tone = (2.0 * PI * freq * t).sin() * 0.75
+            + (2.0 * PI * freq * 2.76 * t).sin() * 0.18
+            + (2.0 * PI * freq * 5.4 * t).sin() * 0.06;
+        out[i] += tone * env * amp;
+    }
+}
+
+fn apply_echo(samples: &mut [f32], delay: usize, feedback: f32, repeats: usize) {
+    if delay == 0 {
+        return;
+    }
+    for repeat in 1..=repeats {
+        let offset = delay * repeat;
+        if offset >= samples.len() {
+            break;
+        }
+        let gain = feedback.powi(repeat as i32);
+        for i in offset..samples.len() {
+            samples[i] += samples[i - offset] * gain * 0.18;
+        }
+    }
+}
+
+fn pseudo_noise(seed: u64) -> f32 {
+    let mut x = seed
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xff51afd7ed558ccd);
+    x ^= x >> 33;
+    ((x & 0xffff) as f32 / 32768.0) - 1.0
+}
+
+pub fn save_generated_preview(path: &Path, source: &str, length_ms: u32) -> Result<u32, String> {
+    let samples = builtin_music(source, length_ms);
+    write_wav(path, &samples)?;
+    Ok(duration_ms(&samples))
+}
+
+/// Utility used by tests and the import flow to inspect a local file.
+pub fn probe_file_duration(path: &str) -> Result<u32, String> {
+    let samples = read_audio_file(path)?;
+    Ok(duration_ms(&samples))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_tracks_have_expected_duration() {
+        for source in ["dawn", "drift", "hush"] {
+            let samples = builtin_music(source, 3000);
+            assert_eq!(samples.len(), (SAMPLE_RATE * 3) as usize);
+            assert!(samples.iter().any(|s| s.abs() > 0.01));
+        }
+    }
+}

@@ -1,0 +1,480 @@
+import {
+  ArrowLeft,
+  AudioLines,
+  Check,
+  ChevronRight,
+  CircleStop,
+  LoaderCircle,
+  Mic,
+  Plus,
+  Settings2,
+  Users,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { audioUrl, chooseAudioFile, previewBuiltinMusic, transcribeRecording } from "../lib/api";
+import type {
+  AppSettings,
+  IntroMusic,
+  Project,
+  ProjectSettings,
+  ProviderInfo,
+  RenderProgress,
+  ScriptLine,
+} from "../lib/types";
+import {
+  activeProviderConfigured,
+  cn,
+  estimateProjectMs,
+  formatDuration,
+} from "../lib/utils";
+import { ScriptEditor } from "./ScriptEditor";
+import { TimelineDock } from "./TimelineDock";
+import { Inspector } from "./Inspector";
+import { Button, IconButton, useToast } from "./ui";
+
+interface WorkspaceProps {
+  project: Project;
+  settings: AppSettings;
+  catalog: ProviderInfo[];
+  saveState: "saved" | "saving" | "dirty" | "error";
+  renderProgress: RenderProgress | null;
+  rendering: boolean;
+  onProjectChange: (project: Project) => void;
+  onBackToLibrary: () => void;
+  onOpenGlobalSettings: () => void;
+  onRender: () => void;
+  onCancelRender: () => void;
+  onOpenOutput: (path: string) => Promise<void> | void;
+  onSynthesizeLine: (project: Project, lineId: string) => Promise<string>;
+}
+
+function newLineId() {
+  return `ln_${crypto.randomUUID?.() ?? `${Date.now()}_${Math.random().toString(16).slice(2)}`}`;
+}
+
+const providerName = (catalog: ProviderInfo[], id: string) =>
+  catalog.find((provider) => provider.id === id)?.shortName ?? id.toUpperCase();
+
+export function Workspace({
+  project,
+  settings,
+  catalog,
+  saveState,
+  renderProgress,
+  rendering,
+  onProjectChange,
+  onBackToLibrary,
+  onOpenGlobalSettings,
+  onRender,
+  onCancelRender,
+  onOpenOutput,
+  onSynthesizeLine,
+}: WorkspaceProps) {
+  const { showToast } = useToast();
+  const [activeLineId, setActiveLineId] = useState<string | null>(project.lines[0]?.id ?? null);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const [transcribing, setTranscribing] = useState(false);
+  const previewAudio = useRef<HTMLAudioElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setActiveLineId(project.lines[0]?.id ?? null);
+  }, [project.id]);
+
+  useEffect(() => {
+    return () => {
+      previewAudio.current?.pause();
+    };
+  }, []);
+
+  const updateLine = (id: string, patch: Partial<ScriptLine>) => {
+    onProjectChange({
+      ...project,
+      lines: project.lines.map((line) => (line.id === id ? { ...line, ...patch } : line)),
+    });
+  };
+
+  const addLineAfter = (id: string | null) => {
+    const index = id ? project.lines.findIndex((line) => line.id === id) : project.lines.length - 1;
+    const previous = index >= 0 ? project.lines[index] : null;
+    const speaker: ScriptLine["speaker"] =
+      project.settings.mode === "single"
+        ? "female"
+        : previous
+          ? previous.speaker === "male"
+            ? "female"
+            : "male"
+          : "female";
+    const line: ScriptLine = {
+      id: newLineId(),
+      speaker,
+      text: "",
+      pauseAfterMs: project.settings.defaultPauseMs,
+      audio: null,
+    };
+    const lines = [...project.lines];
+    lines.splice(index + 1, 0, line);
+    onProjectChange({ ...project, lines });
+    setActiveLineId(line.id);
+  };
+
+  const removeLine = (id: string) => {
+    if (project.lines.length <= 1) return;
+    const index = project.lines.findIndex((line) => line.id === id);
+    const lines = project.lines.filter((line) => line.id !== id);
+    onProjectChange({ ...project, lines });
+    setActiveLineId(lines[Math.max(0, index - 1)]?.id ?? null);
+  };
+
+  const moveLine = (id: string, direction: -1 | 1) => {
+    const index = project.lines.findIndex((line) => line.id === id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= project.lines.length) return;
+    const lines = [...project.lines];
+    const [item] = lines.splice(index, 1);
+    lines.splice(target, 0, item);
+    onProjectChange({ ...project, lines });
+  };
+
+  const updateSettings = (patch: Partial<ProjectSettings>) => {
+    onProjectChange({ ...project, settings: { ...project.settings, ...patch } });
+  };
+
+  const updateIntro = (patch: Partial<IntroMusic>) => {
+    onProjectChange({
+      ...project,
+      settings: {
+        ...project.settings,
+        intro: { ...project.settings.intro, ...patch },
+      },
+    });
+  };
+
+  const setAllPauses = (ms: number) => {
+    onProjectChange({
+      ...project,
+      settings: { ...project.settings, defaultPauseMs: ms },
+      lines: project.lines.map((line, index) =>
+        index === project.lines.length - 1 ? line : { ...line, pauseAfterMs: ms },
+      ),
+    });
+  };
+
+  const playPreview = async (url: string, label: string) => {
+    if (!url) {
+      showToast(
+        "浏览器预览无法播放本地音频，桌面端可用。",
+        "default",
+      );
+      return;
+    }
+    previewAudio.current?.pause();
+    const audio = new Audio(url);
+    previewAudio.current = audio;
+    audio.addEventListener("ended", () => setPreviewingId(null));
+    audio.addEventListener("error", () => {
+      setPreviewingId(null);
+      showToast("这段音频无法播放，请重新生成。", "error");
+    });
+    try {
+      await audio.play();
+      showToast(`正在试听${label}`);
+    } catch {
+      setPreviewingId(null);
+      showToast("音频播放失败。", "error");
+    }
+  };
+
+  const previewLine = async (id: string) => {
+    const line = project.lines.find((item) => item.id === id);
+    if (!line?.text.trim()) return;
+    setPreviewingId(id);
+    try {
+      const path = await onSynthesizeLine(project, id);
+      const index = project.lines.findIndex((item) => item.id === id) + 1;
+      await playPreview(audioUrl(path), `第 ${index} 句`);
+      if (!path) setPreviewingId(null);
+    } catch (error) {
+      setPreviewingId(null);
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  };
+
+  const previewIntro = async (source: string) => {
+    const intro = project.settings.intro;
+    let path: string;
+    if (source === "custom" || intro.source === "custom") {
+      path = intro.path;
+    } else {
+      try {
+        path = await previewBuiltinMusic(source);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : String(error), "error");
+        return;
+      }
+    }
+    await playPreview(audioUrl(path), `前奏《${intro.name}》`);
+  };
+
+  const uploadIntro = async () => {
+    try {
+      const path = await chooseAudioFile();
+      if (!path) {
+        if (!("__TAURI_INTERNALS__" in window)) {
+          showToast("导入前奏需要在桌面端使用。", "default");
+        }
+        return;
+      }
+      const { importIntroMusic } = await import("../lib/api");
+      const imported = await importIntroMusic(project.id, path);
+      updateIntro({
+        enabled: true,
+        source: "custom",
+        name: imported.name,
+        path: imported.path,
+        durationMs: imported.durationMs,
+      });
+      showToast(`已导入前奏《${imported.name}》`, "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  };
+
+  const transcribe = async () => {
+    const provider = catalog.find((item) => item.id === project.settings.providerId);
+    if (!provider?.supportsAsr) {
+      showToast("当前供应商不支持录音转写，请切换到 Qwen、MiMo 或 OpenAI。", "error");
+      return;
+    }
+    const path = await chooseAudioFile();
+    if (!path) {
+      if (!("__TAURI_INTERNALS__" in window)) {
+        showToast("录音转写需要在桌面端使用。", "default");
+      }
+      return;
+    }
+    setTranscribing(true);
+    try {
+      const result = await transcribeRecording(project.settings.providerId, path);
+      const sentences = result.text
+        .split(/(?<=[.!?])\s+/)
+        .map((text) => text.trim())
+        .filter(Boolean);
+      if (!sentences.length) {
+        showToast("录音里没有识别到英文内容。", "error");
+        return;
+      }
+      const startIndex = Math.max(
+        0,
+        project.lines.findIndex((line) => line.id === activeLineId),
+      );
+      const generated: ScriptLine[] = sentences.map((text, index) => ({
+        id: newLineId(),
+        speaker: project.settings.mode === "single" || index % 2 === 0 ? "female" : "male",
+        text,
+        pauseAfterMs: project.settings.defaultPauseMs,
+        audio: null,
+      }));
+      const lines = [...project.lines];
+      lines.splice(startIndex + 1, 0, ...generated);
+      onProjectChange({ ...project, lines });
+      showToast(`已从录音转写 ${sentences.length} 句。`, "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const providerConfigured = activeProviderConfigured(project.settings.providerId, settings.providers);
+  const provider = catalog.find((item) => item.id === project.settings.providerId);
+  const latestRender = project.renders[0] ?? null;
+  const duration = estimateProjectMs(project);
+  const progressPercent = Math.round(renderProgress?.percent ?? 0);
+  const unitNumber =
+    project.unit.match(/\d+/)?.[0]?.padStart(2, "0") ??
+    project.id.slice(-2).toUpperCase();
+
+  return (
+    <div className="sp-workspace">
+      <header className="sp-topbar">
+        <div className="sp-topbar__left">
+          <button className="sp-back" onClick={onBackToLibrary} aria-label="返回项目库">
+            <ArrowLeft size={16} strokeWidth={1.8} />
+          </button>
+          <div className="sp-breadcrumb">
+            <button type="button" onClick={onBackToLibrary}>
+              项目库
+            </button>
+            <ChevronRight size={11} />
+            <span>{project.level || "英语"}</span>
+            <ChevronRight size={11} />
+            <span>{project.unit || project.subtitle}</span>
+          </div>
+        </div>
+
+        <div className="sp-topbar__right">
+          <span className={cn("sp-save-pill", `is-${saveState}`)}>
+            {saveState === "saving" ? (
+              <>
+                <LoaderCircle size={12} className="sp-spin" /> 保存中
+              </>
+            ) : saveState === "error" ? (
+              <>
+                <span className="sp-dot is-off" /> 保存失败
+              </>
+            ) : (
+              <>
+                <Check size={12} strokeWidth={2.2} /> 自动保存
+              </>
+            )}
+          </span>
+          <IconButton icon={Settings2} label="语音与接口设置" onClick={onOpenGlobalSettings} />
+          {rendering ? (
+            <div className="sp-topbar__rendering">
+              <span>
+                <LoaderCircle size={13} className="sp-spin" />
+                {progressPercent}%
+              </span>
+              <button type="button" onClick={onCancelRender} title="停止合成">
+                <CircleStop size={14} /> 停止
+              </button>
+            </div>
+          ) : (
+            <Button
+              variant="primary"
+              size="md"
+              icon={AudioLines}
+              onClick={onRender}
+              disabled={!providerConfigured}
+              title={providerConfigured ? "生成整轨 WAV" : "请先配置供应商"}
+            >
+              生成整轨
+            </Button>
+          )}
+        </div>
+      </header>
+
+      <div className="sp-workspace__body">
+        <div className="sp-editor-pane">
+          <div className="sp-editor-scroll" ref={scrollRef}>
+            <div className="sp-project-heading">
+              <div className="sp-project-heading__eyebrow">
+                <span>{project.level || "英语听力"}</span>
+                <i />
+                <span>{project.unit || "未分单元"}</span>
+                <span className="sp-project-heading__stamp">
+                  {project.settings.mode === "dialogue" ? "DIALOGUE" : "MONOLOGUE"}
+                </span>
+              </div>
+              <div className="sp-project-heading__row">
+                <div>
+                  <h1>{project.title}</h1>
+                  <p>{project.description || project.subtitle}</p>
+                </div>
+                <div className="sp-project-heading__registry">
+                  <span>UNIT / 单元</span>
+                  <strong>{unitNumber}</strong>
+                </div>
+              </div>
+              <div className="sp-project-heading__meta">
+                <span>{project.lines.length} 句台词</span>
+                <span>{formatDuration(duration)}</span>
+                <span>{project.settings.mode === "dialogue" ? "男女对话" : "单人朗读"}</span>
+                <span>{provider?.name ?? providerName(catalog, project.settings.providerId)}</span>
+                <span className={providerConfigured ? "is-ready" : "is-warn"}>
+                  <i className={`sp-dot ${providerConfigured ? "is-on" : "is-off"}`} />
+                  {providerConfigured ? "声音已就绪" : "未配置密钥"}
+                </span>
+              </div>
+            </div>
+
+            <div className="sp-editor-toolbar">
+              <div className="sp-editor-toolbar__left">
+                <span className="sp-script-label">
+                  <span>SCRIPT</span> 台词编排
+                </span>
+                <span className="sp-script-count">{project.lines.length.toString().padStart(2, "0")}</span>
+              </div>
+              <div className="sp-editor-toolbar__right">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={Mic}
+                  loading={transcribing}
+                  onClick={transcribe}
+                  disabled={!provider?.supportsAsr || rendering}
+                >
+                  录音转写
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={Plus}
+                  onClick={() => addLineAfter(project.lines.at(-1)?.id ?? null)}
+                  disabled={rendering}
+                >
+                  添加句子
+                </Button>
+                <span className="sp-editor-toolbar__mode">
+                  <Users size={12} />
+                  {project.settings.mode === "dialogue" ? "双人交叉" : "单人通读"}
+                </span>
+              </div>
+            </div>
+
+            <ScriptEditor
+              project={project}
+              activeLineId={activeLineId}
+              previewingId={previewingId}
+              renderingLineId={renderProgress?.lineId ?? null}
+              onActivateLine={setActiveLineId}
+              onUpdateLine={updateLine}
+              onAddAfter={addLineAfter}
+              onRemoveLine={removeLine}
+              onMoveLine={moveLine}
+              onPreviewLine={previewLine}
+              onPreviewIntro={() => previewIntro(project.settings.intro.source)}
+              onEditIntro={() => {
+                document
+                  .querySelector(".sp-inspector__section:nth-of-type(5)")
+                  ?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }}
+              onSetAllPauses={setAllPauses}
+            />
+
+            <div className="sp-editor-end">
+              <span>END OF SCRIPT</span>
+              <span>结尾留白 {(project.settings.tailMs / 1000).toFixed(1)} 秒</span>
+            </div>
+          </div>
+
+          <TimelineDock
+            project={project}
+            latestRender={latestRender}
+            renderProgress={renderProgress}
+            rendering={rendering}
+            onCancel={onCancelRender}
+            onOpenOutput={onOpenOutput}
+          />
+        </div>
+
+        <Inspector
+          project={project}
+          catalog={catalog}
+          settings={settings}
+          rendering={rendering}
+          onUpdateSettings={updateSettings}
+          onUpdateIntro={updateIntro}
+          onOpenGlobalSettings={onOpenGlobalSettings}
+          onSetAllPauses={setAllPauses}
+          onPreviewIntro={previewIntro}
+          onUploadIntro={uploadIntro}
+          onRender={onRender}
+          onOpenOutput={onOpenOutput}
+        />
+      </div>
+
+    </div>
+  );
+}

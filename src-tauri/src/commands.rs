@@ -1,0 +1,538 @@
+use crate::audio::{self, ComposeLine, IntroSpec};
+use crate::models::*;
+use crate::providers::{asr, synthesize, SynthRequest};
+use crate::storage::{slug, AppState};
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use tauri::{AppHandle, Emitter, State};
+
+fn line_voice(project: &Project, line: &Line) -> String {
+    match project.settings.mode {
+        ReadingMode::Single => project.settings.voices.single.clone(),
+        ReadingMode::Dialogue => match line.speaker {
+            Speaker::Male => project.settings.voices.male.clone(),
+            Speaker::Female => project.settings.voices.female.clone(),
+        },
+    }
+}
+
+fn line_hash(project: &Project, line: &Line, voice: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(project.settings.provider_id.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(voice.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(project.settings.model.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(line.text.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(format!("{:.3}", project.settings.speed).as_bytes());
+    hasher.update(b"\0");
+    hasher.update(format!("{:.3}", project.settings.pitch).as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn sniff_extension(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"RIFF") {
+        "wav"
+    } else if bytes.starts_with(b"ID3")
+        || bytes.starts_with(&[0xff, 0xfb])
+        || bytes.starts_with(&[0xff, 0xf3])
+    {
+        "mp3"
+    } else if bytes.starts_with(b"fLaC") {
+        "flac"
+    } else if bytes.starts_with(b"OggS") {
+        "ogg"
+    } else if bytes.len() > 8 && &bytes[4..8] == b"ftyp" {
+        "m4a"
+    } else {
+        "mp3"
+    }
+}
+
+fn config_for<'a>(state: &AppState, project: &Project) -> Result<ProviderConfig, String> {
+    let config = state.provider_config(&project.settings.provider_id)?;
+    if project.settings.provider_id != "edge" && config.api_key.trim().is_empty() {
+        let local = config.base_url.contains("localhost")
+            || config.base_url.contains("127.0.0.1")
+            || config.base_url.contains("0.0.0.0");
+        if !local {
+            return Err(format!(
+                "{} 尚未配置 API Key，请在设置中填写后再合成",
+                project.settings.provider_id.to_uppercase()
+            ));
+        }
+    }
+    Ok(config)
+}
+
+async fn synthesize_line_to_cache(
+    state: &AppState,
+    project: &Project,
+    line: &Line,
+    force: bool,
+) -> Result<SynthesisResult, String> {
+    let voice = line_voice(project, line);
+    if voice.trim().is_empty() {
+        return Err("尚未选择音色".into());
+    }
+    let hash = line_hash(project, line, &voice);
+    let cache_path = state.cache_dir.join(format!("{hash}.wav"));
+    if !force && cache_path.exists() {
+        let samples = tokio::task::spawn_blocking({
+            let path = cache_path.clone();
+            move || audio::read_audio_file(path.to_string_lossy().as_ref())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let size = std::fs::metadata(&cache_path).map(|m| m.len()).unwrap_or(0);
+        return Ok(SynthesisResult {
+            path: cache_path.to_string_lossy().to_string(),
+            duration_ms: audio::duration_ms(&samples),
+            size_bytes: size,
+            cached: true,
+            hash,
+        });
+    }
+
+    let config = config_for(state, project)?;
+    let instruction = match project.settings.mode {
+        ReadingMode::Dialogue => "Clear, natural English for a school listening exercise. Keep the delivery grounded and conversational, with precise consonants and no exaggerated emotion.".to_string(),
+        ReadingMode::Single => "A calm, articulate English narrator for an exam listening passage. Neutral accent, measured pace, small pauses at punctuation.".to_string(),
+    };
+    let req = SynthRequest {
+        text: line.text.clone(),
+        voice,
+        model: if project.settings.model.is_empty() {
+            config.model.clone()
+        } else {
+            project.settings.model.clone()
+        },
+        speed: project.settings.speed,
+        pitch: project.settings.pitch,
+        language: "en".into(),
+        instruction,
+    };
+    let raw = synthesize(&state.client, &config, &req).await?;
+    let ext = sniff_extension(&raw).to_string();
+    let samples = tokio::task::spawn_blocking(move || audio::decode_audio(&raw, &ext))
+        .await
+        .map_err(|e| e.to_string())??;
+    let duration = audio::duration_ms(&samples);
+    let write_path = cache_path.clone();
+    tokio::task::spawn_blocking(move || audio::write_wav(&write_path, &samples))
+        .await
+        .map_err(|e| e.to_string())??;
+    let size = std::fs::metadata(&cache_path).map(|m| m.len()).unwrap_or(0);
+    Ok(SynthesisResult {
+        path: cache_path.to_string_lossy().to_string(),
+        duration_ms: duration,
+        size_bytes: size,
+        cached: false,
+        hash,
+    })
+}
+
+#[tauri::command]
+pub fn bootstrap(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let mut projects = state.list_projects()?;
+    let settings = state.load_settings()?;
+    for project in &mut projects {
+        for line in &mut project.lines {
+            if let Some(audio) = &line.audio {
+                if !Path::new(&audio.path).exists() {
+                    line.audio = None;
+                }
+            }
+        }
+    }
+    if settings.last_project_id.is_none() {
+        if let Some(project) = projects.first() {
+            let mut fixed = settings.clone();
+            fixed.last_project_id = Some(project.id.clone());
+            let _ = state.save_settings(fixed);
+        }
+    }
+    Ok(serde_json::json!({
+        "projects": projects,
+        "settings": state.load_settings()?,
+        "catalog": provider_catalog(),
+    }))
+}
+
+#[tauri::command]
+pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
+    state.list_projects()
+}
+
+#[tauri::command]
+pub fn create_project(
+    state: State<'_, AppState>,
+    input: ProjectCreateInput,
+) -> Result<Project, String> {
+    state.create_project(input)
+}
+
+#[tauri::command]
+pub fn save_project(state: State<'_, AppState>, project: Project) -> Result<Project, String> {
+    state.save_project(project)
+}
+
+#[tauri::command]
+pub fn duplicate_project(state: State<'_, AppState>, id: String) -> Result<Project, String> {
+    state.duplicate_project(&id)
+}
+
+#[tauri::command]
+pub fn delete_project(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.delete_project(&id)
+}
+
+#[tauri::command]
+pub fn save_settings(
+    state: State<'_, AppState>,
+    settings: AppSettings,
+) -> Result<AppSettings, String> {
+    state.save_settings(settings)
+}
+
+#[tauri::command]
+pub fn provider_catalog_command() -> Vec<ProviderInfo> {
+    provider_catalog()
+}
+
+#[tauri::command]
+pub async fn synthesize_line(
+    state: State<'_, AppState>,
+    mut project: Project,
+    line_id: String,
+    force: bool,
+) -> Result<SynthesisResult, String> {
+    let index = project
+        .lines
+        .iter()
+        .position(|line| line.id == line_id)
+        .ok_or_else(|| "找不到该句".to_string())?;
+    let line = project.lines[index].clone();
+    if line.text.trim().is_empty() {
+        return Err("句子为空".into());
+    }
+    let result = synthesize_line_to_cache(&state, &project, &line, force).await?;
+    project.lines[index].audio = Some(LineAudio {
+        path: result.path.clone(),
+        duration_ms: result.duration_ms,
+        hash: result.hash.clone(),
+        provider_id: project.settings.provider_id.clone(),
+        voice_id: line_voice(&project, &line),
+    });
+    state.save_project(project)?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn render_project(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut project: Project,
+) -> Result<RenderResult, String> {
+    if state
+        .rendering
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("已有合成任务正在进行".into());
+    }
+    state.reset_cancel();
+
+    let result = render_project_inner(&app, &state, &mut project).await;
+    state.rendering.store(false, Ordering::SeqCst);
+    if result.is_err() {
+        let _ = app.emit(
+            "render-progress",
+            RenderProgress {
+                stage: "error".into(),
+                current: 0,
+                total: project.lines.len(),
+                percent: 0.0,
+                message: result.as_ref().err().cloned().unwrap_or_default(),
+                line_id: None,
+                preview_path: None,
+            },
+        );
+    }
+    result
+}
+
+async fn render_project_inner(
+    app: &AppHandle,
+    state: &AppState,
+    project: &mut Project,
+) -> Result<RenderResult, String> {
+    if project.lines.is_empty() {
+        return Err("脚本为空，至少需要一句台词".into());
+    }
+    if project.lines.iter().all(|line| line.text.trim().is_empty()) {
+        return Err("脚本中没有可合成的内容".into());
+    }
+    let total = project.lines.len();
+    let mut line_samples: Vec<Vec<f32>> = Vec::with_capacity(total);
+    let mut pauses: Vec<u32> = Vec::with_capacity(total);
+    let mut cached_lines = 0usize;
+    let mut synthesized_lines = 0usize;
+
+    for index in 0..total {
+        let line = project.lines[index].clone();
+        if state.should_cancel() {
+            return Err("已取消合成".into());
+        }
+        if line.text.trim().is_empty() {
+            return Err(format!("第 {} 句为空，请补充文本或删除该句", index + 1));
+        }
+        let percent = 4.0 + (index as f64 / total as f64) * 78.0;
+        let _ = app.emit(
+            "render-progress",
+            RenderProgress {
+                stage: "synthesize".into(),
+                current: index + 1,
+                total,
+                percent,
+                message: format!("正在合成第 {} / {} 句", index + 1, total),
+                line_id: Some(line.id.clone()),
+                preview_path: line.audio.as_ref().map(|a| a.path.clone()),
+            },
+        );
+        let result = synthesize_line_to_cache(state, project, &line, false).await?;
+        if result.cached {
+            cached_lines += 1;
+        } else {
+            synthesized_lines += 1;
+        }
+        project.lines[index].audio = Some(LineAudio {
+            path: result.path.clone(),
+            duration_ms: result.duration_ms,
+            hash: result.hash,
+            provider_id: project.settings.provider_id.clone(),
+            voice_id: line_voice(project, &line),
+        });
+        let samples = tokio::task::spawn_blocking({
+            let path = result.path.clone();
+            move || audio::read_audio_file(&path)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        line_samples.push(samples);
+        // The trailing gap is represented by `settings.tail_ms`, not by a pause
+        // after the final line; avoid counting both.
+        pauses.push(if index + 1 == total {
+            0
+        } else {
+            project.lines[index].pause_after_ms
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    }
+
+    // Persist line assets before the slower mix step.
+    state.save_project(project.clone())?;
+
+    if state.should_cancel() {
+        return Err("已取消合成".into());
+    }
+    let _ = app.emit(
+        "render-progress",
+        RenderProgress {
+            stage: "mix".into(),
+            current: total,
+            total,
+            percent: 86.0,
+            message: "正在铺排前奏与句间停顿".into(),
+            line_id: None,
+            preview_path: None,
+        },
+    );
+
+    let intro_spec = IntroSpec {
+        enabled: project.settings.intro.enabled,
+        source: project.settings.intro.source.clone(),
+        path: project.settings.intro.path.clone(),
+        gain_db: project.settings.intro.gain_db,
+        fade_in_ms: project.settings.intro.fade_in_ms,
+        fade_out_ms: project.settings.intro.fade_out_ms,
+        duration_ms: project.settings.intro.duration_ms,
+    };
+    let intro = tokio::task::spawn_blocking(move || audio::render_intro(&intro_spec))
+        .await
+        .map_err(|e| e.to_string())??;
+
+    let compose_lines: Vec<ComposeLine> = line_samples
+        .iter()
+        .enumerate()
+        .map(|(index, samples)| ComposeLine {
+            samples,
+            pause_after_ms: pauses[index],
+        })
+        .collect();
+    let mixed = audio::compose(
+        &compose_lines,
+        intro.as_deref(),
+        project.settings.tail_ms,
+        project.settings.normalize,
+    );
+
+    let _ = app.emit(
+        "render-progress",
+        RenderProgress {
+            stage: "write".into(),
+            current: total,
+            total,
+            percent: 94.0,
+            message: "正在写入整轨 WAV".into(),
+            line_id: None,
+            preview_path: None,
+        },
+    );
+
+    let exports_dir = state.exports_dir(&project.id)?;
+    let output_path = unique_output_path(&exports_dir, &project.settings.filename, total);
+    let write_target = output_path.clone();
+    let write_samples = mixed.clone();
+    tokio::task::spawn_blocking(move || audio::write_wav(&write_target, &write_samples))
+        .await
+        .map_err(|e| e.to_string())??;
+    let size_bytes = std::fs::metadata(&output_path)
+        .map(|m| m.len())
+        .map_err(|e| format!("输出文件不可读：{e}"))?;
+
+    let record = RenderRecord {
+        id: new_id("render"),
+        filename: output_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("listening.wav")
+            .to_string(),
+        path: output_path.to_string_lossy().to_string(),
+        duration_ms: audio::duration_ms(&mixed),
+        size_bytes,
+        created_at: now_iso(),
+        line_count: total,
+        provider_id: project.settings.provider_id.clone(),
+        mode: project.settings.mode.clone(),
+    };
+    project.renders.insert(0, record.clone());
+    project.renders.truncate(12);
+    state.save_project(project.clone())?;
+
+    let _ = app.emit(
+        "render-progress",
+        RenderProgress {
+            stage: "done".into(),
+            current: total,
+            total,
+            percent: 100.0,
+            message: "整轨已生成".into(),
+            line_id: None,
+            preview_path: Some(record.path.clone()),
+        },
+    );
+
+    Ok(RenderResult {
+        record,
+        cached_lines,
+        synthesized_lines,
+    })
+}
+
+fn unique_output_path(dir: &Path, filename: &str, _line_count: usize) -> PathBuf {
+    std::fs::create_dir_all(dir).ok();
+    let base = slug(filename);
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let mut index = 0;
+    loop {
+        let suffix = if index == 0 {
+            String::new()
+        } else {
+            format!("-{index}")
+        };
+        let path = dir.join(format!("{base}-{stamp}{suffix}.wav"));
+        if !path.exists() {
+            return path;
+        }
+        index += 1;
+    }
+}
+
+#[tauri::command]
+pub fn cancel_render(state: State<'_, AppState>) {
+    state.cancel();
+}
+
+#[tauri::command]
+pub fn import_intro_music(
+    state: State<'_, AppState>,
+    project_id: String,
+    source_path: String,
+) -> Result<ImportedMusic, String> {
+    let source = Path::new(&source_path);
+    if !source.exists() {
+        return Err("找不到音频文件".into());
+    }
+    let ext = source
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("mp3")
+        .to_ascii_lowercase();
+    if !matches!(ext.as_str(), "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac") {
+        return Err("仅支持 MP3 / WAV / FLAC / OGG / M4A 音频".into());
+    }
+    let duration = audio::probe_file_duration(&source_path)?;
+    let assets = state.ensure_assets_dir(&project_id)?;
+    let target = assets.join(format!("intro-{}.{}", new_id("m"), ext));
+    std::fs::copy(source, &target).map_err(|e| format!("复制音频失败：{e}"))?;
+    let name = source
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("自定义前奏")
+        .to_string();
+    Ok(ImportedMusic {
+        path: target.to_string_lossy().to_string(),
+        name,
+        duration_ms: duration,
+    })
+}
+
+#[tauri::command]
+pub async fn preview_builtin_music(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    source: String,
+) -> Result<String, String> {
+    if !matches!(source.as_str(), "dawn" | "drift" | "hush") {
+        return Err("未知的内置前奏".into());
+    }
+    let dir = state.root.join("cache").join("preview");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{source}.wav"));
+    if !path.exists() {
+        let p = path.clone();
+        tokio::task::spawn_blocking(move || audio::save_generated_preview(&p, &source, 9000))
+            .await
+            .map_err(|e| e.to_string())??;
+    }
+    let _ = app.emit("music-preview", path.to_string_lossy().to_string());
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub async fn transcribe_recording(
+    state: State<'_, AppState>,
+    provider_id: String,
+    path: String,
+) -> Result<TranscriptionResult, String> {
+    let config = state.provider_config(&provider_id)?;
+    if config.api_key.trim().is_empty() {
+        return Err("录音转写需要先配置 API Key".into());
+    }
+    let text = asr::transcribe(&state.client, &provider_id, &config, &path).await?;
+    Ok(TranscriptionResult { text, provider_id })
+}
