@@ -3,6 +3,7 @@ mod commands;
 mod models;
 mod providers;
 mod storage;
+mod updates;
 
 use storage::AppState;
 use tauri::Manager;
@@ -35,6 +36,8 @@ pub fn run() {
             commands::import_intro_music,
             commands::preview_builtin_music,
             commands::transcribe_recording,
+            updates::check_for_update,
+            updates::download_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SoundPage");

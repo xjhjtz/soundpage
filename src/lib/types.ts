@@ -1,4 +1,4 @@
-export type Speaker = "male" | "female";
+export type Speaker = "male" | "female" | "narrator";
 export type ReadingMode = "dialogue" | "single";
 
 export interface LineAudio {
@@ -15,12 +15,17 @@ export interface ScriptLine {
   text: string;
   pauseAfterMs: number;
   audio?: LineAudio | null;
+  /** Per-line overrides. Empty/null follows the project default. */
+  providerId?: string | null;
+  model?: string | null;
+  voice?: string | null;
 }
 
 export interface VoiceSet {
   male: string;
   female: string;
   single: string;
+  narrator: string;
 }
 
 export interface IntroMusic {
@@ -151,6 +156,23 @@ export interface TranscriptionResult {
   providerId: string;
 }
 
+export interface UpdateAsset {
+  name: string;
+  size: number;
+  url: string;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseName: string;
+  notes: string;
+  releaseUrl: string;
+  publishedAt: string;
+  installer: UpdateAsset | null;
+}
+
 export interface ProjectCreateInput {
   title: string;
   subtitle: string;
@@ -163,3 +185,4 @@ export interface ProjectCreateInput {
 }
 
 export type WorkspaceTab = "script" | "timeline" | "notes";
+export type AppView = "workspace" | "library" | "about";

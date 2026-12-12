@@ -8,6 +8,7 @@ use uuid::Uuid;
 pub enum Speaker {
     Male,
     Female,
+    Narrator,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -36,6 +37,17 @@ pub struct Line {
     pub pause_after_ms: u32,
     #[serde(default)]
     pub audio: Option<LineAudio>,
+    /// Optional per-line provider override. `None` follows the project.
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub voice: Option<String>,
+}
+
+fn default_narrator_voice() -> String {
+    "en-GB-SoniaNeural".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -44,6 +56,8 @@ pub struct VoiceSet {
     pub male: String,
     pub female: String,
     pub single: String,
+    #[serde(default = "default_narrator_voice")]
+    pub narrator: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -103,6 +117,7 @@ impl Default for ProjectSettings {
                 male: "en-GB-RyanNeural".into(),
                 female: "en-GB-SoniaNeural".into(),
                 single: "en-GB-SoniaNeural".into(),
+                narrator: "en-GB-SoniaNeural".into(),
             },
             speed: 1.0,
             pitch: 0.0,
@@ -253,6 +268,27 @@ pub struct TranscriptionResult {
     pub provider_id: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateAsset {
+    pub name: String,
+    pub size: u64,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_name: String,
+    pub notes: String,
+    pub release_url: String,
+    pub published_at: String,
+    pub installer: Option<UpdateAsset>,
+}
+
 pub fn now_iso() -> String {
     Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
@@ -268,6 +304,9 @@ fn line(speaker: Speaker, text: &str, pause_after_ms: u32) -> Line {
         text: text.into(),
         pause_after_ms,
         audio: None,
+        provider_id: None,
+        model: None,
+        voice: None,
     }
 }
 

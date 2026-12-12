@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CircleStop,
   LoaderCircle,
+  Megaphone,
   Mic,
   Pencil,
   Plus,
@@ -23,6 +24,7 @@ import type {
   ProviderInfo,
   RenderProgress,
   ScriptLine,
+  Speaker,
 } from "../lib/types";
 import {
   activeProviderConfigured,
@@ -41,6 +43,7 @@ import {
   ImportScriptDialog,
   type ImportApplyOptions,
 } from "./ImportScriptDialog";
+import { LineVoiceDialog } from "./LineVoiceDialog";
 import { Button, IconButton, useToast } from "./ui";
 
 interface WorkspaceProps {
@@ -56,7 +59,11 @@ interface WorkspaceProps {
   onRender: () => void;
   onCancelRender: () => void;
   onOpenOutput: (path: string) => Promise<void> | void;
-  onSynthesizeLine: (project: Project, lineId: string) => Promise<string>;
+  onSynthesizeLine: (
+    project: Project,
+    lineId: string,
+    force?: boolean,
+  ) => Promise<string>;
 }
 
 function newLineId() {
@@ -86,6 +93,7 @@ export function Workspace({
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [lineVoiceId, setLineVoiceId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(project.title);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
@@ -96,6 +104,7 @@ export function Workspace({
     setDraftTitle(project.title);
     setRenaming(false);
     setImportOpen(false);
+    setLineVoiceId(null);
   }, [project.id]);
 
   const commitRename = () => {
@@ -119,28 +128,37 @@ export function Workspace({
     });
   };
 
-  const addLineAfter = (id: string | null) => {
+  const insertLineAfter = (id: string | null, requestedSpeaker?: Speaker) => {
     const index = id ? project.lines.findIndex((line) => line.id === id) : project.lines.length - 1;
     const previous = index >= 0 ? project.lines[index] : null;
-    const speaker: ScriptLine["speaker"] =
-      project.settings.mode === "single"
-        ? "female"
-        : previous
-          ? previous.speaker === "male"
-            ? "female"
-            : "male"
-          : "female";
+    const nextSpeaker = (): Speaker => {
+      if (project.settings.mode === "single") return "female";
+      if (!previous || previous.speaker === "narrator") return "female";
+      if (previous.speaker === "male") return "female";
+      return "male";
+    };
+    const speaker = requestedSpeaker ?? nextSpeaker();
     const line: ScriptLine = {
       id: newLineId(),
       speaker,
       text: "",
       pauseAfterMs: project.settings.defaultPauseMs,
       audio: null,
+      providerId: null,
+      model: null,
+      voice: null,
     };
     const lines = [...project.lines];
     lines.splice(index + 1, 0, line);
     onProjectChange({ ...project, lines });
     setActiveLineId(line.id);
+  };
+
+  const addLineAfter = (id: string | null) => insertLineAfter(id);
+
+  const addNarration = () => {
+    const anchor = activeLineId ?? project.lines.at(-1)?.id ?? null;
+    insertLineAfter(anchor, "narrator");
   };
 
   const removeLine = (id: string) => {
@@ -159,6 +177,17 @@ export function Workspace({
     const [item] = lines.splice(index, 1);
     lines.splice(target, 0, item);
     onProjectChange({ ...project, lines });
+  };
+
+  const reorderLine = (sourceId: string, targetId: string) => {
+    const from = project.lines.findIndex((line) => line.id === sourceId);
+    const to = project.lines.findIndex((line) => line.id === targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    const lines = [...project.lines];
+    const [item] = lines.splice(from, 1);
+    lines.splice(to, 0, item);
+    onProjectChange({ ...project, lines });
+    setActiveLineId(sourceId);
   };
 
   const updateSettings = (patch: Partial<ProjectSettings>) => {
@@ -215,9 +244,29 @@ export function Workspace({
     if (!line?.text.trim()) return;
     setPreviewingId(id);
     try {
-      const path = await onSynthesizeLine(project, id);
+      const path = await onSynthesizeLine(project, id, false);
       const index = project.lines.findIndex((item) => item.id === id) + 1;
       await playPreview(audioUrl(path), `第 ${index} 句`);
+      if (!path) setPreviewingId(null);
+    } catch (error) {
+      setPreviewingId(null);
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  };
+
+  const regenerateLine = async (id: string) => {
+    const line = project.lines.find((item) => item.id === id);
+    if (!line?.text.trim()) return;
+    setPreviewingId(id);
+    try {
+      const path = await onSynthesizeLine(project, id, true);
+      const index = project.lines.findIndex((item) => item.id === id) + 1;
+      showToast(`第 ${index} 句已重新生成。`, "success");
+      const baseUrl = audioUrl(path);
+      const freshUrl = baseUrl
+        ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}v=${Date.now()}`
+        : baseUrl;
+      await playPreview(freshUrl, `第 ${index} 句`);
       if (!path) setPreviewingId(null);
     } catch (error) {
       setPreviewingId(null);
@@ -534,6 +583,16 @@ export function Workspace({
                 >
                   添加句子
                 </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={Megaphone}
+                  onClick={addNarration}
+                  disabled={rendering}
+                  title="在当前位置后插入一句旁白 / 考试指令"
+                >
+                  旁白
+                </Button>
                 <span className="sp-editor-toolbar__mode">
                   <Users size={12} />
                   {project.settings.mode === "dialogue" ? "双人交叉" : "单人通读"}
@@ -551,7 +610,10 @@ export function Workspace({
               onAddAfter={addLineAfter}
               onRemoveLine={removeLine}
               onMoveLine={moveLine}
+              onReorderLine={reorderLine}
               onPreviewLine={previewLine}
+              onRegenerateLine={regenerateLine}
+              onOpenLineVoice={setLineVoiceId}
               onPreviewIntro={() => previewIntro(project.settings.intro.source)}
               onEditIntro={() => {
                 document
@@ -581,6 +643,20 @@ export function Workspace({
           open={importOpen}
           onClose={() => setImportOpen(false)}
           onImport={importLines}
+        />
+
+        <LineVoiceDialog
+          open={Boolean(lineVoiceId)}
+          project={project}
+          line={project.lines.find((line) => line.id === lineVoiceId) ?? null}
+          catalog={catalog}
+          settings={settings}
+          onClose={() => setLineVoiceId(null)}
+          onApply={(patch) => {
+            if (!lineVoiceId) return;
+            updateLine(lineVoiceId, { ...patch, audio: null });
+            showToast("本句声音设置已更新，可重新生成本句。", "success");
+          }}
         />
 
         <Inspector

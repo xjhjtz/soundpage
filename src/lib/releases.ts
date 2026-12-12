@@ -1,0 +1,62 @@
+export interface ReleaseNote {
+  version: string;
+  date: string;
+  title: string;
+  highlights: string[];
+}
+
+export const RELEASES: ReleaseNote[] = [
+  {
+    version: "0.3.0",
+    date: "2026-12-12",
+    title: "旁白、逐句供应商、OTA 与关于页",
+    highlights: [
+      "新增 narrator 旁白声部与独立旁白音色，适合 “Unit 1 Section A Activity 1b” 这类考试指令。",
+      "每一句都可以单独指定供应商、模型和音色，也可以一键回到项目默认设置。",
+      "句子支持拖拽排序；单句可以绕过缓存强制重新生成。",
+      "关于页展示当前版本更新内容、贡献者与开源信息。",
+      "OTA 从 GitHub Releases 检查更新，下载 Windows 安装器并启动。",
+      "修复活动句左侧朱砂竖线溢出圆角卡片的问题。",
+    ],
+  },
+  {
+    version: "0.2.0",
+    date: "2026-12-11",
+    title: "从听力图片导入台词",
+    highlights: [
+      "内置结构化 Prompt，把图片交给视觉 AI 即可生成可导入 JSON。",
+      "支持粘贴、拖放与 .json 文件；导入前预览并选择替换或追加。",
+    ],
+  },
+  {
+    version: "0.1.0",
+    date: "2026-12-11",
+    title: "首个公开版本",
+    highlights: [
+      "Tauri + Rust + React 桌面工作台。",
+      "七个 TTS 入口、男女声对话、句间停顿、听力前音乐与整轨 WAV。",
+      "多项目库与逐句音频缓存。",
+    ],
+  },
+];
+
+export const CONTRIBUTORS = [
+  {
+    name: "xjhjtz",
+    role: "产品设计 / Rust / React",
+    url: "https://github.com/xjhjtz",
+    initials: "XJ",
+  },
+  {
+    name: "Subhan",
+    role: "Amicro 动效组件",
+    url: "https://github.com/Subhan-code",
+    initials: "SU",
+  },
+  {
+    name: "Open Source",
+    role: "Tauri · React · Symphonia · Outfit",
+    url: "https://github.com/xjhjtz/soundpage#技术栈",
+    initials: "OS",
+  },
+];

@@ -1,7 +1,12 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import {
+  openPath,
+  openUrl,
+  revealItemInDir,
+} from "@tauri-apps/plugin-opener";
 import type {
   AppSettings,
   BootstrapData,
@@ -12,12 +17,15 @@ import type {
   RenderResult,
   SynthesisResult,
   TranscriptionResult,
+  UpdateInfo,
 } from "./types";
 import {
   mockBootstrap,
   mockCancelRender,
+  mockCheckForUpdate,
   mockCreateProject,
   mockDeleteProject,
+  mockDownloadUpdate,
   mockDuplicateProject,
   mockImportMusic,
   mockOnRenderProgress,
@@ -142,4 +150,41 @@ export async function revealFile(path: string): Promise<void> {
 
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
+}
+
+export async function appVersion(): Promise<string> {
+  if (!isDesktop) return "0.3.0";
+  try {
+    return await getVersion();
+  } catch {
+    return "0.3.0";
+  }
+}
+
+export async function checkForUpdate(): Promise<UpdateInfo> {
+  if (!isDesktop) return mockCheckForUpdate();
+  return invoke<UpdateInfo>("check_for_update");
+}
+
+export async function downloadUpdate(
+  url: string,
+  filename: string,
+): Promise<string> {
+  if (!isDesktop) return mockDownloadUpdate();
+  return invoke<string>("download_update", { url, filename });
+}
+
+export async function openInstaller(path: string): Promise<void> {
+  if (!isDesktop) {
+    throw new Error("浏览器预览无法启动安装器。");
+  }
+  await openPath(path);
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isDesktop) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  await openUrl(url);
 }

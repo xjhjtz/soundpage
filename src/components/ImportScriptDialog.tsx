@@ -135,6 +135,8 @@ export function ImportScriptDialog({ open, onClose, onImport }: ImportScriptDial
 
   const femaleCount = parsed?.lines.filter((line) => line.speaker === "female").length ?? 0;
   const maleCount = parsed?.lines.filter((line) => line.speaker === "male").length ?? 0;
+  const narratorCount =
+    parsed?.lines.filter((line) => line.speaker === "narrator").length ?? 0;
   const duration = parsed ? estimateDuration(parsed) : 0;
 
   const confirm = () => {
@@ -300,8 +302,8 @@ export function ImportScriptDialog({ open, onClose, onImport }: ImportScriptDial
                     <span>预计时长</span>
                   </div>
                   <div>
-                    <strong>{femaleCount} / {maleCount}</strong>
-                    <span>女声 / 男声</span>
+                    <strong>{femaleCount} / {maleCount} / {narratorCount}</strong>
+                    <span>女 / 男 / 旁白</span>
                   </div>
                 </div>
                 <div className="sp-import-preview__mode">
@@ -312,7 +314,7 @@ export function ImportScriptDialog({ open, onClose, onImport }: ImportScriptDial
                   {parsed.lines.slice(0, 5).map((line, index) => (
                     <div key={`${line.text}-${index}`} className="sp-import-preview__line">
                       <span className={cn("sp-import-preview__token", `is-${line.speaker}`)}>
-                        {line.speaker === "male" ? "M" : "F"}
+                        {line.speaker === "male" ? "M" : line.speaker === "narrator" ? "N" : "F"}
                       </span>
                       <p>{line.text}</p>
                     </div>

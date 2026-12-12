@@ -9,6 +9,8 @@ import {
   MoreHorizontal,
   Play,
   Plus,
+  RefreshCw,
+  SlidersHorizontal,
   Timer,
   Trash2,
 } from "lucide-react";
@@ -28,7 +30,10 @@ interface ScriptEditorProps {
   onAddAfter: (id: string | null) => void;
   onRemoveLine: (id: string) => void;
   onMoveLine: (id: string, direction: -1 | 1) => void;
+  onReorderLine: (sourceId: string, targetId: string) => void;
   onPreviewLine: (id: string) => void;
+  onRegenerateLine: (id: string) => void;
+  onOpenLineVoice: (id: string) => void;
   onPreviewIntro: () => void;
   onEditIntro: () => void;
   onSetAllPauses: (ms: number) => void;
@@ -47,11 +52,11 @@ function resizeTextarea(node: HTMLTextAreaElement) {
 function SpeakerToken({
   speaker,
   mode,
-  onToggle,
+  onCycle,
 }: {
   speaker: Speaker;
   mode: Project["settings"]["mode"];
-  onToggle: () => void;
+  onCycle: () => void;
 }) {
   if (mode === "single") {
     return (
@@ -61,18 +66,28 @@ function SpeakerToken({
       </div>
     );
   }
+  const label = speaker === "male" ? "男声" : speaker === "narrator" ? "旁白" : "女声";
+  const next = speaker === "female" ? "男声" : speaker === "male" ? "旁白" : "女声";
   return (
-    <div className={cn("sp-speaker", speaker === "male" ? "is-male" : "is-female")}>
+    <div
+      className={cn(
+        "sp-speaker",
+        speaker === "male" ? "is-male" : speaker === "narrator" ? "is-narrator" : "is-female",
+      )}
+    >
       <button
         type="button"
         className="sp-speaker__token"
-        onClick={onToggle}
-        title={speaker === "male" ? "男声，点击切换为女声" : "女声，点击切换为男声"}
-        aria-label={speaker === "male" ? "男声，点击切换为女声" : "女声，点击切换为男声"}
+        onClick={(event) => {
+          event.stopPropagation();
+          onCycle();
+        }}
+        title={`${label}，点击切换为${next}`}
+        aria-label={`${label}，点击切换为${next}`}
       >
-        {speaker === "male" ? "M" : "F"}
+        {speaker === "male" ? "M" : speaker === "narrator" ? "N" : "F"}
       </button>
-      <span className="sp-speaker__role">{speaker === "male" ? "男声" : "女声"}</span>
+      <span className="sp-speaker__role">{label}</span>
     </div>
   );
 }
@@ -80,12 +95,18 @@ function SpeakerToken({
 function RowMenu({
   index,
   count,
+  hasText,
   onMove,
+  onOpenVoice,
+  onRegenerate,
   onRemove,
 }: {
   index: number;
   count: number;
+  hasText: boolean;
   onMove: (direction: -1 | 1) => void;
+  onOpenVoice: () => void;
+  onRegenerate: () => void;
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -118,6 +139,26 @@ function RowMenu({
             exit={{ opacity: 0, y: -4, scale: 0.97 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
+            <button
+              type="button"
+              onClick={() => {
+                onOpenVoice();
+                setOpen(false);
+              }}
+            >
+              <SlidersHorizontal size={13} /> 本句声音…
+            </button>
+            <button
+              type="button"
+              disabled={!hasText}
+              onClick={() => {
+                onRegenerate();
+                setOpen(false);
+              }}
+            >
+              <RefreshCw size={13} /> 重新生成本句
+            </button>
+            <span className="sp-menu__sep" />
             <button
               type="button"
               disabled={index === 0}
@@ -262,12 +303,17 @@ export function ScriptEditor({
   onAddAfter,
   onRemoveLine,
   onMoveLine,
+  onReorderLine,
   onPreviewLine,
+  onRegenerateLine,
+  onOpenLineVoice,
   onPreviewIntro,
   onEditIntro,
   onSetAllPauses,
 }: ScriptEditorProps) {
   const [openGapId, setOpenGapId] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const textareaRefs = useRef(new Map<string, HTMLTextAreaElement>());
 
   useEffect(() => {
@@ -324,25 +370,73 @@ export function ScriptEditor({
           const active = activeLineId === line.id;
           const previewing = previewingId === line.id;
           const rendering = renderingLineId === line.id;
+          const hasVoiceOverride = Boolean(line.providerId || line.model || line.voice);
           const words = line.text.trim().split(/\s+/).filter(Boolean).length;
           return (
             <div key={line.id} className="sp-line-unit">
               <motion.div
-                className={cn("sp-line", active && "is-active")}
+                className={cn(
+                  "sp-line",
+                  active && "is-active",
+                  draggingId === line.id && "is-dragging",
+                  dragOverId === line.id && "is-drag-over",
+                )}
                 onClick={() => onActivateLine(line.id)}
                 layout="position"
                 transition={{ duration: 0.18 }}
+                onDragOver={(event) => {
+                  if (!draggingId || draggingId === line.id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  if (dragOverId !== line.id) setDragOverId(line.id);
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                    setDragOverId(null);
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const source = draggingId ?? event.dataTransfer.getData("text/plain");
+                  if (source && source !== line.id) onReorderLine(source, line.id);
+                  setDraggingId(null);
+                  setDragOverId(null);
+                }}
               >
                 <div className="sp-line__index">
                   <span>{String(index + 1).padStart(2, "0")}</span>
-                  <GripVertical size={12} className="sp-line__grip" />
+                  <span
+                    className="sp-line__drag"
+                    draggable
+                    title="拖动调整句子顺序"
+                    aria-label={`拖动第 ${index + 1} 句排序`}
+                    onDragStart={(event) => {
+                      event.stopPropagation();
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", line.id);
+                      setDraggingId(line.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setDragOverId(null);
+                    }}
+                  >
+                    <GripVertical size={12} />
+                  </span>
                 </div>
                 <SpeakerToken
                   speaker={line.speaker}
                   mode={project.settings.mode}
-                  onToggle={() =>
+                  onCycle={() =>
                     onUpdateLine(line.id, {
-                      speaker: line.speaker === "male" ? "female" : "male",
+                      speaker:
+                        line.speaker === "female"
+                          ? "male"
+                          : line.speaker === "male"
+                            ? "narrator"
+                            : "female",
+                      voice: null,
+                      audio: null,
                     })
                   }
                 />
@@ -364,7 +458,9 @@ export function ScriptEditor({
                         ? "输入旁白文本…"
                         : line.speaker === "male"
                           ? "输入男声台词…"
-                          : "输入女声台词…"
+                          : line.speaker === "narrator"
+                            ? "输入旁白 / 考试指令…"
+                            : "输入女声台词…"
                     }
                     aria-label={`第 ${index + 1} 句台词`}
                     onFocus={() => onActivateLine(line.id)}
@@ -400,6 +496,14 @@ export function ScriptEditor({
                         </span>
                       </>
                     ) : null}
+                    {hasVoiceOverride ? (
+                      <>
+                        <span className="sp-line__dot" />
+                        <span className="sp-line__provider" title="本句使用独立声音设置">
+                          {line.providerId ? line.providerId.toUpperCase() : "CUSTOM"}
+                        </span>
+                      </>
+                    ) : null}
                   </div>
                 </div>
                 <div className="sp-line__actions">
@@ -426,10 +530,26 @@ export function ScriptEditor({
                       )}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className={cn("sp-line__voice", hasVoiceOverride && "is-custom")}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onOpenLineVoice(line.id);
+                    }}
+                    title="本句声音与供应商"
+                    aria-label={`设置第 ${index + 1} 句的声音与供应商`}
+                  >
+                    <SlidersHorizontal size={13} />
+                    {hasVoiceOverride ? <i /> : null}
+                  </button>
                   <RowMenu
                     index={index}
                     count={project.lines.length}
+                    hasText={Boolean(line.text.trim())}
                     onMove={(direction) => onMoveLine(line.id, direction)}
+                    onOpenVoice={() => onOpenLineVoice(line.id)}
+                    onRegenerate={() => onRegenerateLine(line.id)}
                     onRemove={() => onRemoveLine(line.id)}
                   />
                 </div>

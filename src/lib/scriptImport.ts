@@ -31,10 +31,11 @@ export const VISION_SCRIPT_PROMPT = `你是一名英语教材听力材料的编�
 2. 忽略题目说明、题干、选项、页码、页眉页脚、答案、旁注、图片中的中文讲解和练习指令。
 3. 保留英文原文的拼写、缩写、标点和大小写；修正明显的 OCR / 扫描错误，但不要润色句子。
 4. 一个说话人的一次发言可以拆成多个自然句；换说话人时另起一条。不要把不同说话人的台词合并。
-5. 判断说话人性别：
+5. 判断说话人：
    - 对话中有明确人名或角色时，根据人物判断 male / female。
    - 无法判断姓名或性别时，按发言顺序交替使用 female / male，第一句用 female。
-   - 单人独白、说明文或旁白全部使用 female，mode 填 "single"。
+   - 考试指令、题号播报、章节标题（例如 "Unit 1 Section A Activity 1b"、"Section B. Listen to each sentence..."）和画外音使用 "narrator"，不要归到对话角色。
+   - 单人独白、说明文或全文旁白全部使用 female，mode 填 "single"。
 6. 为每条台词估算一个自然停顿 pauseAfterMs：
    - 对话通常 500–900；
    - 独白通常 700–1200；
@@ -53,6 +54,11 @@ export const VISION_SCRIPT_PROMPT = `你是一名英语教材听力材料的编�
   "mode": "dialogue",
   "lines": [
     {
+      "speaker": "narrator",
+      "text": "Unit 3. Section A. Activity 1b. Listen to the conversation.",
+      "pauseAfterMs": 900
+    },
+    {
       "speaker": "female",
       "text": "Good morning, everyone. Welcome to the school sports centre.",
       "pauseAfterMs": 650
@@ -67,7 +73,7 @@ export const VISION_SCRIPT_PROMPT = `你是一名英语教材听力材料的编�
 
 【硬性要求】
 - mode 只能是 "dialogue" 或 "single"。
-- speaker 只能是 "male" 或 "female"。
+- speaker 只能是 "male"、"female" 或 "narrator"。
 - lines 按播放顺序排列，每条包含 speaker、text、pauseAfterMs。
 - text 必须是非空英文字符串，一份听力文本的全部台词都要保留。
 - 不要输出中文翻译，不要输出题目答案。
@@ -85,6 +91,18 @@ function normalizeMode(value: unknown): ReadingMode {
 function normalizeSpeaker(value: unknown): Speaker | null {
   if (typeof value !== "string") return null;
   const speaker = value.trim().toLowerCase();
+  if (
+    speaker === "narrator" ||
+    speaker === "narration" ||
+    speaker === "announcer" ||
+    speaker === "voice-over" ||
+    speaker === "voiceover" ||
+    speaker.includes("旁白") ||
+    speaker.includes("画外") ||
+    speaker.includes("播报")
+  ) {
+    return "narrator";
+  }
   // "female" contains the substring "male", so check the female forms first.
   if (
     speaker === "female" ||

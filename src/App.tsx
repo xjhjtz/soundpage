@@ -2,13 +2,17 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  appVersion,
   bootstrap,
   cancelRender,
+  checkForUpdate,
   createProject,
   deleteProject,
+  downloadUpdate,
   duplicateProject,
   isDesktop,
   onRenderProgress,
+  openInstaller,
   renderProject,
   revealFile,
   saveProject,
@@ -17,17 +21,20 @@ import {
 } from "./lib/api";
 import type {
   AppSettings,
+  AppView,
   BootstrapData,
   Project,
   ProjectCreateInput,
   ProviderInfo,
   RenderProgress,
+  UpdateInfo,
 } from "./lib/types";
 import { formatDuration } from "./lib/utils";
 import { BrandMark } from "./components/BrandMark";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace } from "./components/Workspace";
 import { ProjectLibrary } from "./components/ProjectLibrary";
+import { AboutView } from "./components/AboutView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ConfirmDialog, NewProjectDialog } from "./components/NewProjectDialog";
 import { Button, useToast } from "./components/ui";
@@ -44,7 +51,7 @@ function App() {
   const [settings, setSettings] = useState<AppSettings>({ providers: [], lastProjectId: null });
   const [catalog, setCatalog] = useState<ProviderInfo[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [view, setView] = useState<"workspace" | "library">("workspace");
+  const [view, setView] = useState<AppView>("workspace");
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -53,12 +60,18 @@ function App() {
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
+  const [currentVersion, setCurrentVersion] = useState("0.3.0");
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
 
   const saveTimer = useRef<number | null>(null);
   const latestProject = useRef<Project | null>(null);
   const renderingRef = useRef(false);
   const editRevision = useRef(0);
   const renderResetTimer = useRef<number | null>(null);
+  const updateCheckedOnce = useRef(false);
 
   const activeProject = useMemo(
     () => projects.find((project) => project.id === activeId) ?? null,
@@ -137,7 +150,32 @@ function App() {
 
   useEffect(() => {
     void load();
+    void appVersion().then(setCurrentVersion);
   }, [load]);
+
+  const checkUpdates = useCallback(async (silent = false) => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await checkForUpdate();
+      setUpdateInfo(info);
+      setCurrentVersion(info.currentVersion);
+      if (info.hasUpdate && !silent) {
+        showToast(`发现新版本 v${info.latestVersion}。`, "success");
+      }
+    } catch (error) {
+      setUpdateError(errorMessage(error));
+      if (!silent) showToast(errorMessage(error), "error");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (loading || updateCheckedOnce.current) return;
+    updateCheckedOnce.current = true;
+    void checkUpdates(true);
+  }, [loading, checkUpdates]);
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -185,6 +223,28 @@ function App() {
   const openLibrary = async () => {
     await flushSave();
     setView("library");
+  };
+
+  const openAbout = async () => {
+    await flushSave();
+    setView("about");
+  };
+
+  const handleDownloadUpdate = async () => {
+    if (!updateInfo?.installer) return;
+    setDownloadingUpdate(true);
+    try {
+      const path = await downloadUpdate(
+        updateInfo.installer.url,
+        updateInfo.installer.name,
+      );
+      await openInstaller(path);
+      showToast("更新安装器已启动，按提示完成安装即可。", "success");
+    } catch (error) {
+      showToast(`更新下载失败：${errorMessage(error)}`, "error");
+    } finally {
+      setDownloadingUpdate(false);
+    }
   };
 
   const handleCreate = async (input: ProjectCreateInput) => {
@@ -328,8 +388,12 @@ function App() {
     }
   };
 
-  const handleSynthesizeLine = async (project: Project, lineId: string): Promise<string> => {
-    const result = await synthesizeLine(project, lineId);
+  const handleSynthesizeLine = async (
+    project: Project,
+    lineId: string,
+    force = false,
+  ): Promise<string> => {
+    const result = await synthesizeLine(project, lineId, force);
     const next: Project = {
       ...project,
       lines: project.lines.map((line) =>
@@ -427,15 +491,36 @@ function App() {
         settings={settings}
         catalog={catalog}
         saveState={saveState}
+        updateAvailable={Boolean(updateInfo?.hasUpdate)}
         onSelectProject={(id) => void selectProject(id)}
         onLibrary={() => void openLibrary()}
         onNewProject={() => setNewProjectOpen(true)}
+        onAbout={() => void openAbout()}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <main className="sp-main">
         <AnimatePresence mode="wait">
-          {view === "workspace" && activeProject ? (
+          {view === "about" ? (
+            <motion.div
+              key="about"
+              className="sp-main__view"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -5 }}
+              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <AboutView
+                currentVersion={currentVersion}
+                updateInfo={updateInfo}
+                checkingUpdate={checkingUpdate}
+                updateError={updateError}
+                downloadingUpdate={downloadingUpdate}
+                onCheckUpdate={() => void checkUpdates(false)}
+                onDownloadUpdate={() => void handleDownloadUpdate()}
+              />
+            </motion.div>
+          ) : view === "workspace" && activeProject ? (
             <motion.div
               key={activeProject.id}
               className="sp-main__view"

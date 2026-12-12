@@ -99,6 +99,10 @@ export function Inspector({
     [...provider.femaleVoices, ...provider.maleVoices].find(
       (voice) => voice.id === project.settings.voices.single,
     ) ?? provider.femaleVoices[0];
+  const narratorVoice =
+    [...provider.femaleVoices, ...provider.maleVoices].find(
+      (voice) => voice.id === project.settings.voices.narrator,
+    ) ?? singleVoice;
   const selectedVoice = mode === "single" ? singleVoice : femaleVoice;
 
   const chooseProvider = (id: string) => {
@@ -111,6 +115,7 @@ export function Inspector({
         female: next.femaleVoices[0]?.id ?? "",
         male: next.maleVoices[0]?.id ?? "",
         single: next.femaleVoices[0]?.id ?? next.maleVoices[0]?.id ?? "",
+        narrator: next.femaleVoices[0]?.id ?? next.maleVoices[0]?.id ?? "",
       },
     });
   };
@@ -244,6 +249,7 @@ export function Inspector({
           action={<span className="sp-inspector__section-badge">{selectedVoice?.locale ?? "EN"}</span>}
         >
           {mode === "dialogue" ? (
+            <>
             <div className="sp-voice-pair">
               <div className="sp-voice-card is-female">
                 <div className="sp-voice-card__head">
@@ -296,6 +302,32 @@ export function Inspector({
                 </Select>
               </div>
             </div>
+            <div className="sp-voice-card is-narrator is-wide">
+              <div className="sp-voice-card__head">
+                <span className="sp-voice-card__token">N</span>
+                <span>
+                  <strong>旁白 / 考试指令</strong>
+                  <em>{narratorVoice?.locale ?? "—"} · 放在音乐后或题与题之间</em>
+                </span>
+                <span className="sp-voice-card__meta">NARRATOR</span>
+              </div>
+              <Select
+                value={project.settings.voices.narrator}
+                onChange={(event) =>
+                  onUpdateSettings({
+                    voices: { ...project.settings.voices, narrator: event.target.value },
+                  })
+                }
+                aria-label="旁白音色"
+              >
+                {[...provider.femaleVoices, ...provider.maleVoices].map((voice) => (
+                  <option key={voice.id} value={voice.id}>
+                    {voice.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            </>
           ) : (
             <div className="sp-voice-card is-single">
               <div className="sp-voice-card__head">

@@ -7,23 +7,68 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, State};
 
+fn line_provider_id(project: &Project, line: &Line) -> String {
+    line.provider_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+        .unwrap_or(&project.settings.provider_id)
+        .to_string()
+}
+
 fn line_voice(project: &Project, line: &Line) -> String {
-    match project.settings.mode {
-        ReadingMode::Single => project.settings.voices.single.clone(),
-        ReadingMode::Dialogue => match line.speaker {
-            Speaker::Male => project.settings.voices.male.clone(),
-            Speaker::Female => project.settings.voices.female.clone(),
-        },
+    if let Some(voice) = line
+        .voice
+        .as_deref()
+        .filter(|voice| !voice.trim().is_empty())
+    {
+        return voice.to_string();
+    }
+
+    let provider_id = line_provider_id(project, line);
+    if provider_id == project.settings.provider_id {
+        return match project.settings.mode {
+            ReadingMode::Single => project.settings.voices.single.clone(),
+            ReadingMode::Dialogue => match line.speaker {
+                Speaker::Male => project.settings.voices.male.clone(),
+                Speaker::Female => project.settings.voices.female.clone(),
+                Speaker::Narrator => {
+                    let narrator = project.settings.voices.narrator.trim();
+                    if narrator.is_empty() {
+                        project.settings.voices.single.clone()
+                    } else {
+                        narrator.to_string()
+                    }
+                }
+            },
+        };
+    }
+
+    // A per-line provider override has its own voice catalogue. If the user did
+    // not pin a voice, pick the first voice matching the line's role.
+    if let Some(info) = provider_catalog().into_iter().find(|p| p.id == provider_id) {
+        let preferred = match line.speaker {
+            Speaker::Male => info.male_voices.first().map(|v| v.id.clone()),
+            Speaker::Female | Speaker::Narrator => info.female_voices.first().map(|v| v.id.clone()),
+        };
+        preferred.unwrap_or_else(|| project.settings.voices.single.clone())
+    } else {
+        project.settings.voices.single.clone()
     }
 }
 
-fn line_hash(project: &Project, line: &Line, voice: &str) -> String {
+fn line_hash(
+    project: &Project,
+    line: &Line,
+    provider_id: &str,
+    model: &str,
+    voice: &str,
+) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(project.settings.provider_id.as_bytes());
+    hasher.update(provider_id.as_bytes());
     hasher.update(b"\0");
     hasher.update(voice.as_bytes());
     hasher.update(b"\0");
-    hasher.update(project.settings.model.as_bytes());
+    hasher.update(model.as_bytes());
     hasher.update(b"\0");
     hasher.update(line.text.as_bytes());
     hasher.update(b"\0");
@@ -52,20 +97,23 @@ fn sniff_extension(bytes: &[u8]) -> &'static str {
     }
 }
 
-fn config_for<'a>(state: &AppState, project: &Project) -> Result<ProviderConfig, String> {
-    let config = state.provider_config(&project.settings.provider_id)?;
-    if project.settings.provider_id != "edge" && config.api_key.trim().is_empty() {
+fn provider_config(state: &AppState, provider_id: &str) -> Result<ProviderConfig, String> {
+    state.provider_config(provider_id)
+}
+
+fn ensure_provider_ready(config: &ProviderConfig) -> Result<(), String> {
+    if config.id != "edge" && config.api_key.trim().is_empty() {
         let local = config.base_url.contains("localhost")
             || config.base_url.contains("127.0.0.1")
             || config.base_url.contains("0.0.0.0");
         if !local {
             return Err(format!(
                 "{} 尚未配置 API Key，请在设置中填写后再合成",
-                project.settings.provider_id.to_uppercase()
+                config.id.to_uppercase()
             ));
         }
     }
-    Ok(config)
+    Ok(())
 }
 
 async fn synthesize_line_to_cache(
@@ -74,11 +122,28 @@ async fn synthesize_line_to_cache(
     line: &Line,
     force: bool,
 ) -> Result<SynthesisResult, String> {
+    let provider_id = line_provider_id(project, line);
+    let config = provider_config(state, &provider_id)?;
     let voice = line_voice(project, line);
     if voice.trim().is_empty() {
         return Err("尚未选择音色".into());
     }
-    let hash = line_hash(project, line, &voice);
+    let model = line
+        .model
+        .as_deref()
+        .filter(|model| !model.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            if provider_id == project.settings.provider_id
+                && !project.settings.model.trim().is_empty()
+            {
+                Some(project.settings.model.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| config.model.clone());
+    let hash = line_hash(project, line, &provider_id, &model, &voice);
     let cache_path = state.cache_dir.join(format!("{hash}.wav"));
     if !force && cache_path.exists() {
         let samples = tokio::task::spawn_blocking({
@@ -97,19 +162,19 @@ async fn synthesize_line_to_cache(
         });
     }
 
-    let config = config_for(state, project)?;
-    let instruction = match project.settings.mode {
-        ReadingMode::Dialogue => "Clear, natural English for a school listening exercise. Keep the delivery grounded and conversational, with precise consonants and no exaggerated emotion.".to_string(),
-        ReadingMode::Single => "A calm, articulate English narrator for an exam listening passage. Neutral accent, measured pace, small pauses at punctuation.".to_string(),
+    ensure_provider_ready(&config)?;
+    let instruction = if line.speaker == Speaker::Narrator {
+        "A clear, neutral English examiner or narrator voice. Formal, unhurried, precise articulation, as heard before an exam listening section.".to_string()
+    } else {
+        match project.settings.mode {
+            ReadingMode::Dialogue => "Clear, natural English for a school listening exercise. Keep the delivery grounded and conversational, with precise consonants and no exaggerated emotion.".to_string(),
+            ReadingMode::Single => "A calm, articulate English narrator for an exam listening passage. Neutral accent, measured pace, small pauses at punctuation.".to_string(),
+        }
     };
     let req = SynthRequest {
         text: line.text.clone(),
         voice,
-        model: if project.settings.model.is_empty() {
-            config.model.clone()
-        } else {
-            project.settings.model.clone()
-        },
+        model,
         speed: project.settings.speed,
         pitch: project.settings.pitch,
         language: "en".into(),
@@ -224,7 +289,7 @@ pub async fn synthesize_line(
         path: result.path.clone(),
         duration_ms: result.duration_ms,
         hash: result.hash.clone(),
-        provider_id: project.settings.provider_id.clone(),
+        provider_id: line_provider_id(&project, &line),
         voice_id: line_voice(&project, &line),
     });
     state.save_project(project)?;
@@ -313,7 +378,7 @@ async fn render_project_inner(
             path: result.path.clone(),
             duration_ms: result.duration_ms,
             hash: result.hash,
-            provider_id: project.settings.provider_id.clone(),
+            provider_id: line_provider_id(project, &line),
             voice_id: line_voice(project, &line),
         });
         let samples = tokio::task::spawn_blocking({

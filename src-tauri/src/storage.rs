@@ -29,7 +29,11 @@ impl AppState {
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(25))
             .timeout(std::time::Duration::from_secs(180))
-            .user_agent("SoundPage/0.1 (listening material studio)")
+            .user_agent(concat!(
+                "SoundPage/",
+                env!("CARGO_PKG_VERSION"),
+                " (listening material studio)"
+            ))
             .build()
             .map_err(|e| e.to_string())?;
 
@@ -147,6 +151,7 @@ impl AppState {
                     .map(|v| v.id.clone())
                     .unwrap_or_default();
                 settings.voices.single = settings.voices.female.clone();
+                settings.voices.narrator = settings.voices.female.clone();
             }
         }
         settings.filename = slug(title);
@@ -182,6 +187,9 @@ impl AppState {
                 text: String::new(),
                 pause_after_ms: settings.default_pause_ms,
                 audio: None,
+                provider_id: None,
+                model: None,
+                voice: None,
             }],
             settings,
             renders: Vec::new(),

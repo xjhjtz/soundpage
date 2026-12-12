@@ -10,6 +10,7 @@ import type {
   RenderResult,
   SynthesisResult,
   TranscriptionResult,
+  UpdateInfo,
   VoiceOption,
 } from "./types";
 
@@ -230,6 +231,7 @@ const baseSettings = (): Project["settings"] => ({
     male: "en-GB-RyanNeural",
     female: "en-GB-SoniaNeural",
     single: "en-GB-SoniaNeural",
+    narrator: "en-GB-SoniaNeural",
   },
   speed: 1,
   pitch: 0,
@@ -259,7 +261,7 @@ function lines(items: Array<[SpeakerAlias, string, number]>, offset = 0) {
   }));
 }
 
-type SpeakerAlias = "male" | "female";
+type SpeakerAlias = "male" | "female" | "narrator";
 
 function seedProjects(): Project[] {
   const now = new Date().toISOString();
@@ -276,6 +278,7 @@ function seedProjects(): Project[] {
     settings: { ...baseSettings(), filename: "a-place-on-the-court" },
     renders: [],
     lines: lines([
+      ["narrator", "Unit 3. Section A. Activity 1b. Listen to the conversation and choose the best answer.", 900],
       ["female", "Good morning, everyone. Welcome to the school sports centre.", 650],
       ["male", "Excuse me, I'd like to join the badminton club. Is there still a place available?", 700],
       ["female", "Yes, we have a few places left. Are you a student here?", 550],
@@ -349,6 +352,7 @@ function seedProjects(): Project[] {
         male: "en-US-AndrewMultilingualNeural",
         female: "en-US-AvaMultilingualNeural",
         single: "en-US-AvaMultilingualNeural",
+        narrator: "en-US-AvaMultilingualNeural",
       },
       intro: {
         enabled: true,
@@ -364,6 +368,7 @@ function seedProjects(): Project[] {
     renders: [],
     lines: lines(
       [
+        ["narrator", "Section B. Listen to each sentence and choose the best response.", 850],
         ["male", "Hey, Lily. Are we still meeting at the library on Saturday?", 380],
         ["female", "I thought we changed it to the science museum.", 320],
         ["male", "Right, sorry. What time should we meet?", 350],
@@ -385,7 +390,29 @@ function readState(): { projects: Project[]; settings: AppSettings } {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as { projects: Project[]; settings: AppSettings };
-      if (parsed.projects?.length) return parsed;
+      if (parsed.projects?.length) {
+        // Normalize preview data written by pre-narrator versions.
+        parsed.projects = parsed.projects.map((project) => ({
+          ...project,
+          settings: {
+            ...project.settings,
+            voices: {
+              ...project.settings.voices,
+              narrator:
+                project.settings.voices.narrator ||
+                project.settings.voices.single ||
+                project.settings.voices.female,
+            },
+          },
+          lines: project.lines.map((line) => ({
+            providerId: null,
+            model: null,
+            voice: null,
+            ...line,
+          })),
+        }));
+        return parsed;
+      }
     }
   } catch {
     // Ignore malformed preview state.
@@ -603,4 +630,22 @@ export async function mockTranscribe(): Promise<TranscriptionResult> {
     text: "I'd like to join the badminton club. Is there still a place available?",
     providerId: "qwen",
   };
+}
+
+export async function mockCheckForUpdate(): Promise<UpdateInfo> {
+  await wait(700);
+  return {
+    currentVersion: "0.3.0",
+    latestVersion: "0.3.0",
+    hasUpdate: false,
+    releaseName: "声页 SoundPage v0.3.0",
+    notes: "当前为浏览器设计预览，更新检查在桌面端从 GitHub Releases 读取。",
+    releaseUrl: "https://github.com/xjhjtz/soundpage/releases/latest",
+    publishedAt: new Date().toISOString(),
+    installer: null,
+  };
+}
+
+export async function mockDownloadUpdate(): Promise<string> {
+  throw new Error("浏览器预览无法下载安装器，请使用桌面端。");
 }

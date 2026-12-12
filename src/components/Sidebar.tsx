@@ -3,25 +3,33 @@ import {
   Check,
   CloudOff,
   FolderPlus,
+  Info,
   LibraryBig,
   Plus,
   Settings2,
   SlidersHorizontal,
 } from "lucide-react";
-import type { AppSettings, Project, ProviderInfo } from "../lib/types";
+import type {
+  AppSettings,
+  AppView,
+  Project,
+  ProviderInfo,
+} from "../lib/types";
 import { formatDuration, estimateProjectMs } from "../lib/utils";
 import { BrandMark } from "./BrandMark";
 
 interface SidebarProps {
   projects: Project[];
   activeId: string | null;
-  view: "workspace" | "library";
+  view: AppView;
   settings: AppSettings;
   catalog: ProviderInfo[];
   saveState: "saved" | "saving" | "dirty" | "error";
+  updateAvailable: boolean;
   onSelectProject: (id: string) => void;
   onLibrary: () => void;
   onNewProject: () => void;
+  onAbout: () => void;
   onOpenSettings: () => void;
 }
 
@@ -39,9 +47,11 @@ export function Sidebar({
   settings,
   catalog,
   saveState,
+  updateAvailable,
   onSelectProject,
   onLibrary,
   onNewProject,
+  onAbout,
   onOpenSettings,
 }: SidebarProps) {
   const active = projects.find((project) => project.id === activeId);
@@ -77,6 +87,16 @@ export function Sidebar({
           <FolderPlus size={15} strokeWidth={1.7} />
           <span>新建听力项目</span>
           <Plus size={13} className="sp-side-nav__trail" />
+        </button>
+        <button
+          className={`sp-side-nav ${view === "about" ? "is-active" : ""}`}
+          onClick={onAbout}
+        >
+          <Info size={15} strokeWidth={1.7} />
+          <span>关于与更新</span>
+          {updateAvailable ? (
+            <span className="sp-side-nav__update-dot" title="有新版本" />
+          ) : null}
         </button>
       </div>
 
