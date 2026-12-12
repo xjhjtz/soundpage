@@ -136,8 +136,6 @@ pnpm dev
 pnpm tauri:dev
 ```
 
-> 当前工作区 `D:\Agent工作区严禁放入任何必要文件` 带有 **Low Mandatory Level（低完整性）** 标记，WebView2 在该目录内启动会返回 `0x800700AA`。`scripts/dev.ps1` 已把 Cargo 目标目录移到 `%LOCALAPPDATA%\SoundPageStudio\target`，因此生成的 `soundpage.exe` 不再位于低完整性目录，可以正常创建 WebView2。若你把工程复制到普通目录，直接 `pnpm tauri:dev` 也可以。
-
 ### 构建与启动
 
 ```powershell
