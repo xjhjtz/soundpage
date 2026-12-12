@@ -18,6 +18,8 @@ pub struct SynthRequest {
     pub language: String,
     /// Optional natural-language tone guidance for providers that support it.
     pub instruction: String,
+    /// Optional complete SSML document for providers that accept it.
+    pub ssml: Option<String>,
 }
 
 impl Default for SynthRequest {
@@ -30,6 +32,7 @@ impl Default for SynthRequest {
             pitch: 0.0,
             language: "en".into(),
             instruction: String::new(),
+            ssml: None,
         }
     }
 }

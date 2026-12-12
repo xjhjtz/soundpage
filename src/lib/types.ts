@@ -3,10 +3,21 @@ export type ReadingMode = "dialogue" | "single";
 
 export interface LineAudio {
   path: string;
+  /** Effective duration after edge-silence trimming. */
   durationMs: number;
+  rawDurationMs?: number;
   hash: string;
   providerId: string;
   voiceId: string;
+}
+
+export interface SsmlTag {
+  id: string;
+  kind: "break" | "prosody" | "emphasis" | "sayAs" | "sub";
+  start: number;
+  end: number;
+  value: string;
+  value2?: string;
 }
 
 export interface ScriptLine {
@@ -15,10 +26,14 @@ export interface ScriptLine {
   text: string;
   pauseAfterMs: number;
   audio?: LineAudio | null;
+  ssml?: SsmlTag[];
   /** Per-line overrides. Empty/null follows the project default. */
   providerId?: string | null;
   model?: string | null;
   voice?: string | null;
+  trimStartMs?: number;
+  trimEndMs?: number;
+  trimManual?: boolean;
 }
 
 export interface VoiceSet {
@@ -124,9 +139,26 @@ export interface BootstrapData {
 export interface SynthesisResult {
   path: string;
   durationMs: number;
+  rawDurationMs: number;
+  trimStartMs: number;
+  trimEndMs: number;
   sizeBytes: number;
   cached: boolean;
   hash: string;
+}
+
+export interface TrimInfo {
+  rawDurationMs: number;
+  durationMs: number;
+  trimStartMs: number;
+  trimEndMs: number;
+}
+
+export interface GithubContributor {
+  login: string;
+  avatarUrl: string;
+  htmlUrl: string;
+  contributions: number;
 }
 
 export interface RenderResult {

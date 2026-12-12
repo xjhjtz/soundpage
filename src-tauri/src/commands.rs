@@ -1,6 +1,7 @@
 use crate::audio::{self, ComposeLine, IntroSpec};
 use crate::models::*;
 use crate::providers::{asr, synthesize, SynthRequest};
+use crate::ssml;
 use crate::storage::{slug, AppState};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -72,6 +73,8 @@ fn line_hash(
     hasher.update(b"\0");
     hasher.update(line.text.as_bytes());
     hasher.update(b"\0");
+    hasher.update(serde_json::to_string(&line.ssml).unwrap_or_default().as_bytes());
+    hasher.update(b"\0");
     hasher.update(format!("{:.3}", project.settings.speed).as_bytes());
     hasher.update(b"\0");
     hasher.update(format!("{:.3}", project.settings.pitch).as_bytes());
@@ -116,6 +119,20 @@ fn ensure_provider_ready(config: &ProviderConfig) -> Result<(), String> {
     Ok(())
 }
 
+fn edge_trim_for(line: &Line, samples: &[f32], hash: &str) -> (u32, u32) {
+    let manual_is_current = line.trim_manual
+        && line
+            .audio
+            .as_ref()
+            .map(|audio| audio.hash == hash)
+            .unwrap_or(false);
+    if manual_is_current {
+        audio::clamp_edge_trim(samples, line.trim_start_ms, line.trim_end_ms)
+    } else {
+        audio::detect_edge_trim(samples)
+    }
+}
+
 async fn synthesize_line_to_cache(
     state: &AppState,
     project: &Project,
@@ -153,9 +170,14 @@ async fn synthesize_line_to_cache(
         .await
         .map_err(|e| e.to_string())??;
         let size = std::fs::metadata(&cache_path).map(|m| m.len()).unwrap_or(0);
+        let raw_duration_ms = audio::duration_ms(&samples);
+        let (trim_start_ms, trim_end_ms) = edge_trim_for(line, &samples, &hash);
         return Ok(SynthesisResult {
             path: cache_path.to_string_lossy().to_string(),
-            duration_ms: audio::duration_ms(&samples),
+            duration_ms: raw_duration_ms.saturating_sub(trim_start_ms + trim_end_ms),
+            raw_duration_ms,
+            trim_start_ms,
+            trim_end_ms,
             size_bytes: size,
             cached: true,
             hash,
@@ -171,21 +193,48 @@ async fn synthesize_line_to_cache(
             ReadingMode::Single => "A calm, articulate English narrator for an exam listening passage. Neutral accent, measured pace, small pauses at punctuation.".to_string(),
         }
     };
-    let req = SynthRequest {
+    let mut speed = project.settings.speed;
+    let mut pitch = project.settings.pitch;
+    let char_len = line.text.chars().count() as u32;
+    for tag in &line.ssml {
+        if tag.kind == "prosody" && tag.start == 0 && tag.end == char_len {
+            speed *= tag.value.parse::<f32>().unwrap_or(1.0).clamp(0.5, 2.0);
+            pitch += tag.value2.parse::<f32>().unwrap_or(0.0).clamp(-12.0, 12.0);
+        }
+    }
+    let mut req = SynthRequest {
         text: line.text.clone(),
-        voice,
+        voice: voice.clone(),
         model,
-        speed: project.settings.speed,
-        pitch: project.settings.pitch,
+        speed: speed.clamp(0.5, 2.0),
+        pitch: pitch.clamp(-12.0, 12.0),
         language: "en".into(),
         instruction,
+        ssml: None,
     };
-    let raw = synthesize(&state.client, &config, &req).await?;
-    let ext = sniff_extension(&raw).to_string();
-    let samples = tokio::task::spawn_blocking(move || audio::decode_audio(&raw, &ext))
-        .await
-        .map_err(|e| e.to_string())??;
-    let duration = audio::duration_ms(&samples);
+    // The Edge read-aloud socket is stricter than the Azure SSML schema and
+    // rejects emphasis/break documents in practice. Keep each provider on its
+    // reliable plain-text path; pauses are rendered locally, `<sub>` aliases
+    // are applied locally, and whole-line prosody maps to request speed/pitch.
+    let chunks = ssml::local_chunks(line);
+    let mut combined: Vec<f32> = Vec::new();
+    for (index, (text, pause_after)) in chunks.iter().enumerate() {
+        let mut part = req.clone();
+        part.text = text.clone();
+        part.ssml = None;
+        let raw = synthesize(&state.client, &config, &part).await?;
+        let ext = sniff_extension(&raw).to_string();
+        let decoded = tokio::task::spawn_blocking(move || audio::decode_audio(&raw, &ext))
+            .await
+            .map_err(|e| e.to_string())??;
+        combined.extend(decoded);
+        if index + 1 < chunks.len() {
+            combined.extend(audio::silence(*pause_after));
+        }
+    }
+    let samples = combined;
+    let raw_duration_ms = audio::duration_ms(&samples);
+    let (trim_start_ms, trim_end_ms) = edge_trim_for(line, &samples, &hash);
     let write_path = cache_path.clone();
     tokio::task::spawn_blocking(move || audio::write_wav(&write_path, &samples))
         .await
@@ -193,7 +242,10 @@ async fn synthesize_line_to_cache(
     let size = std::fs::metadata(&cache_path).map(|m| m.len()).unwrap_or(0);
     Ok(SynthesisResult {
         path: cache_path.to_string_lossy().to_string(),
-        duration_ms: duration,
+        duration_ms: raw_duration_ms.saturating_sub(trim_start_ms + trim_end_ms),
+        raw_duration_ms,
+        trim_start_ms,
+        trim_end_ms,
         size_bytes: size,
         cached: false,
         hash,
@@ -285,15 +337,76 @@ pub async fn synthesize_line(
         return Err("句子为空".into());
     }
     let result = synthesize_line_to_cache(&state, &project, &line, force).await?;
+    let manual_is_current = line.trim_manual
+        && line
+            .audio
+            .as_ref()
+            .map(|audio| audio.hash == result.hash)
+            .unwrap_or(false);
+    if !manual_is_current {
+        project.lines[index].trim_start_ms = result.trim_start_ms;
+        project.lines[index].trim_end_ms = result.trim_end_ms;
+        project.lines[index].trim_manual = false;
+    }
     project.lines[index].audio = Some(LineAudio {
         path: result.path.clone(),
         duration_ms: result.duration_ms,
+        raw_duration_ms: result.raw_duration_ms,
         hash: result.hash.clone(),
         provider_id: line_provider_id(&project, &line),
         voice_id: line_voice(&project, &line),
     });
     state.save_project(project)?;
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn auto_trim_line(
+    project: Project,
+    line_id: String,
+) -> Result<TrimInfo, String> {
+    let line = project
+        .lines
+        .iter()
+        .find(|line| line.id == line_id)
+        .ok_or_else(|| "找不到该句".to_string())?;
+    let audio_info = line
+        .audio
+        .as_ref()
+        .ok_or_else(|| "这句话还没有生成音频".to_string())?;
+    let path = audio_info.path.clone();
+    let samples = tokio::task::spawn_blocking(move || audio::read_audio_file(&path))
+        .await
+        .map_err(|e| e.to_string())??;
+    let raw_duration_ms = audio::duration_ms(&samples);
+    let (trim_start_ms, trim_end_ms) = audio::detect_edge_trim(&samples);
+    Ok(TrimInfo {
+        raw_duration_ms,
+        duration_ms: raw_duration_ms.saturating_sub(trim_start_ms + trim_end_ms),
+        trim_start_ms,
+        trim_end_ms,
+    })
+}
+
+#[tauri::command]
+pub async fn github_contributors(
+    state: State<'_, AppState>,
+) -> Result<Vec<GithubContributor>, String> {
+    let response = state
+        .client
+        .get("https://api.github.com/repos/xjhjtz/soundpage/contributors?per_page=100")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("无法连接 GitHub：{e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("GitHub Contributors API 返回 {}", response.status()));
+    }
+    let rows: Vec<GithubContributor> = response
+        .json()
+        .await
+        .map_err(|e| format!("无法读取贡献者数据：{e}"))?;
+    Ok(rows)
 }
 
 #[tauri::command]
@@ -374,9 +487,21 @@ async fn render_project_inner(
         } else {
             synthesized_lines += 1;
         }
+        let manual_is_current = line.trim_manual
+            && line
+                .audio
+                .as_ref()
+                .map(|audio| audio.hash == result.hash)
+                .unwrap_or(false);
+        if !manual_is_current {
+            project.lines[index].trim_start_ms = result.trim_start_ms;
+            project.lines[index].trim_end_ms = result.trim_end_ms;
+            project.lines[index].trim_manual = false;
+        }
         project.lines[index].audio = Some(LineAudio {
             path: result.path.clone(),
             duration_ms: result.duration_ms,
+            raw_duration_ms: result.raw_duration_ms,
             hash: result.hash,
             provider_id: line_provider_id(project, &line),
             voice_id: line_voice(project, &line),
@@ -387,7 +512,11 @@ async fn render_project_inner(
         })
         .await
         .map_err(|e| e.to_string())??;
-        line_samples.push(samples);
+        line_samples.push(audio::trim_audio(
+            &samples,
+            result.trim_start_ms,
+            result.trim_end_ms,
+        ));
         // The trailing gap is represented by `settings.tail_ms`, not by a pause
         // after the final line; avoid counting both.
         pauses.push(if index + 1 == total {

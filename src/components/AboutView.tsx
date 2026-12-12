@@ -10,10 +10,11 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { openExternalUrl } from "../lib/api";
-import type { UpdateInfo } from "../lib/types";
+import { useEffect, useState } from "react";
+import { githubContributors, openExternalUrl } from "../lib/api";
+import type { GithubContributor, UpdateInfo } from "../lib/types";
 import { formatBytes } from "../lib/utils";
-import { CONTRIBUTORS, RELEASES } from "../lib/releases";
+import { CONTRIBUTORS, CREDITS, RELEASES } from "../lib/releases";
 import { BrandMark } from "./BrandMark";
 import { Button, useToast } from "./ui";
 
@@ -56,6 +57,28 @@ export function AboutView({
   const currentRelease = RELEASES[0];
   const latestVersion = updateInfo?.latestVersion ?? currentVersion;
   const updateAvailable = Boolean(updateInfo?.hasUpdate);
+  const [contributors, setContributors] = useState<GithubContributor[] | null>(null);
+  const [contributorsLoading, setContributorsLoading] = useState(true);
+  const [contributorsError, setContributorsError] = useState<string | null>(null);
+
+  const loadContributors = async () => {
+    setContributorsLoading(true);
+    setContributorsError(null);
+    try {
+      setContributors(await githubContributors());
+    } catch (error) {
+      setContributorsError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setContributorsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadContributors();
+  }, []);
+
+  const contributorName = (login: string) =>
+    login.toLowerCase() === "xjhjtz" ? "xjhjtzac" : login;
 
   const openLink = async (url: string) => {
     try {
@@ -267,24 +290,80 @@ export function AboutView({
         <section className="sp-about__card sp-about__credits">
           <div className="sp-about__card-head">
             <div>
-              <span className="sp-about__kicker">CONTRIBUTORS</span>
-              <h2>做出它的人</h2>
+              <span className="sp-about__kicker">GITHUB CONTRIBUTORS</span>
+              <h2>贡献墙</h2>
             </div>
+            <button
+              type="button"
+              className="sp-about__github-link"
+              onClick={() => void openLink("https://github.com/xjhjtz/soundpage/graphs/contributors")}
+            >
+              <Code2 size={12} /> 在 GitHub 查看
+            </button>
           </div>
-          <div className="sp-about__people">
-            {CONTRIBUTORS.map((person) => (
-              <button
-                type="button"
-                key={person.name}
-                className="sp-about__person"
-                onClick={() => void openLink(person.url)}
-              >
-                <span className="sp-about__avatar">{person.initials}</span>
-                <span>
+
+          {contributorsLoading ? (
+            <div className="sp-about__contributors-state">
+              <LoaderCircle size={14} className="sp-spin" /> 从 GitHub 读取贡献者…
+            </div>
+          ) : contributorsError ? (
+            <div className="sp-about__contributors-state is-error">
+              <AlertTriangle size={14} />
+              <span>{contributorsError}</span>
+              <button type="button" onClick={() => void loadContributors()}>
+                重试
+              </button>
+            </div>
+          ) : (
+            <div className="sp-about__contributor-wall">
+              {(contributors ?? []).map((person) => (
+                <button
+                  type="button"
+                  key={person.login}
+                  className="sp-about__contributor"
+                  onClick={() => void openLink(person.htmlUrl)}
+                  title={`${contributorName(person.login)} · ${person.contributions} commits`}
+                >
+                  <img
+                    src={person.avatarUrl}
+                    alt=""
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                  <span>
+                    <strong>{contributorName(person.login)}</strong>
+                    <em>@{person.login} · {person.contributions} commits</em>
+                  </span>
+                  <ArrowUpRight size={12} />
+                </button>
+              ))}
+              {!contributors?.length ? (
+                <span className="sp-about__contributors-state">还没有贡献记录。</span>
+              ) : null}
+            </div>
+          )}
+
+          {contributorsError ? (
+            <div className="sp-about__fallback-people">
+              {CONTRIBUTORS.map((person) => (
+                <span key={person.name}>
+                  <span className="sp-about__avatar">{person.initials}</span>
                   <strong>{person.name}</strong>
                   <em>{person.role}</em>
                 </span>
-                <ArrowUpRight size={12} />
+              ))}
+            </div>
+          ) : null}
+
+          <div className="sp-about__credits-extra">
+            <span className="sp-about__credits-label">特别致谢</span>
+            {CREDITS.map((person) => (
+              <button
+                type="button"
+                key={person.name}
+                onClick={() => void openLink(person.url)}
+              >
+                {person.name} · {person.role}
               </button>
             ))}
           </div>

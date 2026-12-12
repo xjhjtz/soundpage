@@ -25,8 +25,8 @@
 
 | 文件 | 适用场景 |
 | --- | --- |
-| [SoundPage_0.3.0_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.3.0_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
-| [SoundPage_0.3.0_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.3.0_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
+| [SoundPage_0.4.0_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.0_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
+| [SoundPage_0.4.0_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.0_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
 
 - 系统：Windows 10 / 11 x64；需要 WebView2 Runtime（Win11 通常已内置）。
 - 当前安装包未做代码签名，Windows SmartScreen 可能出现提示；选择「更多信息 → 仍要运行」。
@@ -46,7 +46,10 @@
 - **视觉 AI 导入台词**：内置结构化 Prompt。把 Prompt 和教材听力图片一起发给任何支持图片的 AI，再把它返回的 JSON 粘贴/拖回应用，即可预览、替换或追加台词。
 - **旁白声部**：独立的 `narrator` 音色，专门处理 “Unit 1 Section A Activity 1b”、“Section B. Listen to each sentence…” 这类考试指令与画外音。
 - **逐句供应商**：每一句都可以单独换供应商、模型和音色，也可以回退到项目默认；不满意时可强制重新生成该句。
-- **拖拽排序**：按住句首序号旁的手柄即可调整句子顺序。
+- **拖拽排序**：改为 Pointer Events，按住句首手柄即可在台词之间拖动排序。
+- **精确时间轴**：毫秒播放头，点击或拖动整轨直接 seek；生成时高亮当前句。
+- **首尾静音裁剪**：自动裁掉 TTS 句首/句尾静音，保留 40ms 呼吸边界；每句可拖波形微调。
+- **可视化 SSML**：右键插入停顿/语速/强调/读法/替换小方块；停顿显示在文本实际位置。
 - **OTA 与关于页**：从 GitHub Releases 检查更新、下载安装器；关于页展示版本更新内容与贡献者。
 - **7 个语音入口**：Microsoft Edge TTS、小米 MiMo、DeepSeek、MiniMax、通义 Qwen TTS/ASR、智谱 GLM-TTS、任意 OpenAI 兼容网关。
 
@@ -70,6 +73,20 @@
 每句的齿轮按钮打开 **本句声音**：可以为这一句单独选择供应商、模型和音色，或切回项目默认。句末菜单里的 **重新生成本句** 会绕过缓存，用当前设置重新取音。
 
 ![本句声音](docs/screenshots/line-voice-custom.png)
+
+## 时间轴、静音与可视化 SSML
+
+- 整轨播放头精确到毫秒；点击时间轴或拖动播放头直接 seek，生成时另有黄色进度标记和当前句高亮。
+- TTS 句首/句尾静音自动裁掉，并保留 40ms 呼吸边界。每句可以在波形上拖动左右把手，只保留正确区间；内置“音频偏长/偏短”的检测报告。
+- 在台词上右键可以插入停顿、语速/音高、强调、读法、替换。停顿和替换在所有供应商上本地生效；停顿方块显示在文本中的实际位置。
+
+| 首尾静音裁剪 | 可视化 SSML |
+| --- | --- |
+| ![裁剪静音](docs/screenshots/trim-dialog.png) | ![SSML 小方块](docs/screenshots/ssml-chips.png) |
+
+| 自定义右键菜单 | 关于与贡献墙 |
+| --- | --- |
+| ![右键菜单](docs/screenshots/context-menu.png) | ![关于页](docs/screenshots/about.png) |
 
 ## 关于与 OTA
 

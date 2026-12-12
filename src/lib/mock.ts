@@ -8,8 +8,10 @@ import type {
   ProviderInfo,
   RenderProgress,
   RenderResult,
+  GithubContributor,
   SynthesisResult,
   TranscriptionResult,
+  TrimInfo,
   UpdateInfo,
   VoiceOption,
 } from "./types";
@@ -524,13 +526,47 @@ export async function mockSynthesizeLine(project: Project, lineIdValue: string):
   const line = project.lines.find((item) => item.id === lineIdValue);
   if (!line) throw new Error("找不到该句");
   await wait(900);
+  const rawDurationMs = durationFor(line.text) + 480;
   return {
     path: "",
-    durationMs: durationFor(line.text),
+    durationMs: rawDurationMs - 240 - 180,
+    rawDurationMs,
+    trimStartMs: 240,
+    trimEndMs: 180,
     sizeBytes: 0,
     cached: false,
     hash: `preview-${line.id}`,
   };
+}
+
+export async function mockAutoTrimLine(
+  project: Project,
+  lineId: string,
+): Promise<TrimInfo> {
+  const line = project.lines.find((item) => item.id === lineId);
+  if (!line?.audio) throw new Error("这句话还没有生成音频");
+  await wait(260);
+  const rawDurationMs = line.audio.rawDurationMs ?? line.audio.durationMs + 420;
+  const trimStartMs = Math.min(240, Math.max(0, rawDurationMs - 400));
+  const trimEndMs = Math.min(180, Math.max(0, rawDurationMs - trimStartMs - 300));
+  return {
+    rawDurationMs,
+    durationMs: rawDurationMs - trimStartMs - trimEndMs,
+    trimStartMs,
+    trimEndMs,
+  };
+}
+
+export async function mockGithubContributors(): Promise<GithubContributor[]> {
+  await wait(380);
+  return [
+    {
+      login: "xjhjtz",
+      avatarUrl: "https://avatars.githubusercontent.com/u/193331203?v=4",
+      htmlUrl: "https://github.com/xjhjtz",
+      contributions: 8,
+    },
+  ];
 }
 
 export async function mockRenderProject(project: Project): Promise<RenderResult> {
@@ -635,10 +671,10 @@ export async function mockTranscribe(): Promise<TranscriptionResult> {
 export async function mockCheckForUpdate(): Promise<UpdateInfo> {
   await wait(700);
   return {
-    currentVersion: "0.3.0",
-    latestVersion: "0.3.0",
+    currentVersion: "0.4.0",
+    latestVersion: "0.4.0",
     hasUpdate: false,
-    releaseName: "声页 SoundPage v0.3.0",
+    releaseName: "声页 SoundPage v0.4.0",
     notes: "当前为浏览器设计预览，更新检查在桌面端从 GitHub Releases 读取。",
     releaseUrl: "https://github.com/xjhjtz/soundpage/releases/latest",
     publishedAt: new Date().toISOString(),

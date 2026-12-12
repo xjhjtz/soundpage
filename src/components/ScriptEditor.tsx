@@ -2,21 +2,27 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowDown,
   ArrowUp,
+  Bold,
+  BookOpen,
   Check,
   ChevronDown,
+  Gauge,
   GripVertical,
   LoaderCircle,
   MoreHorizontal,
   Play,
   Plus,
   RefreshCw,
+  Repeat,
+  Scissors,
   SlidersHorizontal,
   Timer,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { Project, ScriptLine, Speaker } from "../lib/types";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Project, ScriptLine, Speaker, SsmlTag } from "../lib/types";
 import { cn, estimateLineMs, formatDuration } from "../lib/utils";
+import { SsmlChipDialog } from "./SsmlChipDialog";
 import { Waveform } from "./Waveform";
 import { IconButton } from "./ui";
 
@@ -34,6 +40,7 @@ interface ScriptEditorProps {
   onPreviewLine: (id: string) => void;
   onRegenerateLine: (id: string) => void;
   onOpenLineVoice: (id: string) => void;
+  onOpenLineTrim: (id: string) => void;
   onPreviewIntro: () => void;
   onEditIntro: () => void;
   onSetAllPauses: (ms: number) => void;
@@ -47,6 +54,28 @@ function secondsLabel(ms: number) {
 function resizeTextarea(node: HTMLTextAreaElement) {
   node.style.height = "0px";
   node.style.height = `${Math.max(node.scrollHeight, 30)}px`;
+}
+
+function charOffset(text: string, utf16Offset: number) {
+  return Array.from(text.slice(0, utf16Offset)).length;
+}
+
+function ssmlIcon(kind: SsmlTag["kind"]) {
+  if (kind === "break") return Timer;
+  if (kind === "prosody") return Gauge;
+  if (kind === "emphasis") return Bold;
+  if (kind === "sayAs") return BookOpen;
+  return Repeat;
+}
+
+function ssmlLabel(tag: SsmlTag) {
+  if (tag.kind === "break") return `停顿 ${(Number(tag.value) / 1000).toFixed(2)}s`;
+  if (tag.kind === "prosody") {
+    return `语速 ${Number(tag.value).toFixed(2)}× · 音高 ${Number(tag.value2 ?? 0) >= 0 ? "+" : ""}${tag.value2 ?? 0}`;
+  }
+  if (tag.kind === "emphasis") return `强调 ${tag.value}`;
+  if (tag.kind === "sayAs") return `读作 ${tag.value}`;
+  return `替换 ${tag.value || "未填写"}`;
 }
 
 function SpeakerToken({
@@ -98,6 +127,7 @@ function RowMenu({
   hasText,
   onMove,
   onOpenVoice,
+  onOpenTrim,
   onRegenerate,
   onRemove,
 }: {
@@ -106,6 +136,7 @@ function RowMenu({
   hasText: boolean;
   onMove: (direction: -1 | 1) => void;
   onOpenVoice: () => void;
+  onOpenTrim: () => void;
   onRegenerate: () => void;
   onRemove: () => void;
 }) {
@@ -157,6 +188,15 @@ function RowMenu({
               }}
             >
               <RefreshCw size={13} /> 重新生成本句
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenTrim();
+                setOpen(false);
+              }}
+            >
+              <Scissors size={13} /> 首尾静音裁剪…
             </button>
             <span className="sp-menu__sep" />
             <button
@@ -307,6 +347,7 @@ export function ScriptEditor({
   onPreviewLine,
   onRegenerateLine,
   onOpenLineVoice,
+  onOpenLineTrim,
   onPreviewIntro,
   onEditIntro,
   onSetAllPauses,
@@ -314,6 +355,8 @@ export function ScriptEditor({
   const [openGapId, setOpenGapId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [chipTag, setChipTag] = useState<{ lineId: string; tagId: string } | null>(null);
+  const dragPointer = useRef<number | null>(null);
   const textareaRefs = useRef(new Map<string, HTMLTextAreaElement>());
 
   useEffect(() => {
@@ -324,6 +367,80 @@ export function ScriptEditor({
       node.focus();
     }
   }, [activeLineId, project.lines]);
+
+  useEffect(() => {
+    if (!draggingId) return;
+    const move = (event: PointerEvent) => {
+      const element = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>("[data-line-id]");
+      const id = element?.dataset.lineId;
+      if (id && id !== draggingId) {
+        if (dragOverId !== id) setDragOverId(id);
+      }
+    };
+    const finish = () => {
+      if (dragOverId && dragOverId !== draggingId) {
+        onReorderLine(draggingId, dragOverId);
+      }
+      setDraggingId(null);
+      setDragOverId(null);
+      dragPointer.current = null;
+    };
+    const cancel = () => {
+      setDraggingId(null);
+      setDragOverId(null);
+      dragPointer.current = null;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish, { once: true });
+    window.addEventListener("pointercancel", cancel, { once: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, [draggingId, dragOverId, onReorderLine]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        lineId: string;
+        kind: SsmlTag["kind"];
+        start: number;
+        end: number;
+      }>).detail;
+      const line = project.lines.find((item) => item.id === detail.lineId);
+      if (!line) return;
+      const start = charOffset(line.text, detail.start);
+      const end =
+        detail.kind === "break"
+          ? start
+          : Math.max(start + 1, charOffset(line.text, detail.end));
+      const tag: SsmlTag = {
+        id: `tag_${crypto.randomUUID()}`,
+        kind: detail.kind,
+        start,
+        end: Math.min(end, Array.from(line.text).length),
+        value:
+          detail.kind === "break"
+            ? "400"
+            : detail.kind === "prosody"
+              ? "1.15"
+              : detail.kind === "emphasis"
+                ? "moderate"
+                : detail.kind === "sayAs"
+                  ? "date"
+                  : "",
+        value2: "0",
+      };
+      onUpdateLine(line.id, { ssml: [...(line.ssml ?? []), tag] });
+      onActivateLine(line.id);
+      setChipTag({ lineId: line.id, tagId: tag.id });
+    };
+    window.addEventListener("soundpage:add-ssml", handler);
+    return () => window.removeEventListener("soundpage:add-ssml", handler);
+  }, [project.lines, onUpdateLine, onActivateLine]);
 
   const intro = project.settings.intro;
 
@@ -381,47 +498,28 @@ export function ScriptEditor({
                   draggingId === line.id && "is-dragging",
                   dragOverId === line.id && "is-drag-over",
                 )}
+                data-line-id={line.id}
                 onClick={() => onActivateLine(line.id)}
                 layout="position"
                 transition={{ duration: 0.18 }}
-                onDragOver={(event) => {
-                  if (!draggingId || draggingId === line.id) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  if (dragOverId !== line.id) setDragOverId(line.id);
-                }}
-                onDragLeave={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget as Node)) {
-                    setDragOverId(null);
-                  }
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  const source = draggingId ?? event.dataTransfer.getData("text/plain");
-                  if (source && source !== line.id) onReorderLine(source, line.id);
-                  setDraggingId(null);
-                  setDragOverId(null);
-                }}
               >
                 <div className="sp-line__index">
                   <span>{String(index + 1).padStart(2, "0")}</span>
                   <span
                     className="sp-line__drag"
-                    draggable
-                    title="拖动调整句子顺序"
+                    title="按住拖动，调整句子顺序"
                     aria-label={`拖动第 ${index + 1} 句排序`}
-                    onDragStart={(event) => {
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return;
+                      event.preventDefault();
                       event.stopPropagation();
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", line.id);
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      dragPointer.current = event.pointerId;
                       setDraggingId(line.id);
-                    }}
-                    onDragEnd={() => {
-                      setDraggingId(null);
                       setDragOverId(null);
                     }}
                   >
-                    <GripVertical size={12} />
+                    <GripVertical size={13} />
                   </span>
                 </div>
                 <SpeakerToken
@@ -451,6 +549,7 @@ export function ScriptEditor({
                       }
                     }}
                     className="sp-line-input"
+                    data-line-id={line.id}
                     value={line.text}
                     rows={1}
                     placeholder={
@@ -484,6 +583,65 @@ export function ScriptEditor({
                     }}
                     spellCheck={false}
                   />
+                  {line.ssml?.length ? (
+                    <div className="sp-ssml-inline" aria-label="可视化 SSML 预览">
+                      {(() => {
+                        const chars = Array.from(line.text);
+                        const breaks = (line.ssml ?? [])
+                          .filter((tag) => tag.kind === "break")
+                          .sort((a, b) => a.start - b.start);
+                        const nodes: ReactNode[] = [];
+                        let cursor = 0;
+                        breaks.forEach((tag) => {
+                          const at = Math.max(cursor, Math.min(tag.start, chars.length));
+                          if (at > cursor) {
+                            nodes.push(<span key={`text-${cursor}`}>{chars.slice(cursor, at).join("")}</span>);
+                          }
+                          const Icon = ssmlIcon(tag.kind);
+                          nodes.push(
+                            <button
+                              type="button"
+                              key={tag.id}
+                              className="sp-ssml-chip is-break is-inline"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setChipTag({ lineId: line.id, tagId: tag.id });
+                              }}
+                              title="点击编辑停顿"
+                            >
+                              <Icon size={10} />
+                              <span>{`停顿 ${(Number(tag.value) / 1000).toFixed(2)}s`}</span>
+                            </button>,
+                          );
+                          cursor = at;
+                        });
+                        if (cursor < chars.length) {
+                          nodes.push(<span key={`text-${cursor}`}>{chars.slice(cursor).join("")}</span>);
+                        }
+                        return nodes;
+                      })()}
+                      {(line.ssml ?? [])
+                        .filter((tag) => tag.kind !== "break")
+                        .map((tag) => {
+                          const Icon = ssmlIcon(tag.kind);
+                          return (
+                            <button
+                              type="button"
+                              key={tag.id}
+                              className={cn("sp-ssml-chip", `is-${tag.kind}`)}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setChipTag({ lineId: line.id, tagId: tag.id });
+                              }}
+                              title={ssmlLabel(tag)}
+                            >
+                              <Icon size={10} />
+                              <span>{ssmlLabel(tag)}</span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  ) : null}
                   <div className="sp-line__foot">
                     <span>{words} words</span>
                     <span className="sp-line__dot" />
@@ -501,6 +659,18 @@ export function ScriptEditor({
                         <span className="sp-line__dot" />
                         <span className="sp-line__provider" title="本句使用独立声音设置">
                           {line.providerId ? line.providerId.toUpperCase() : "CUSTOM"}
+                        </span>
+                      </>
+                    ) : null}
+                    {(line.trimStartMs ?? 0) + (line.trimEndMs ?? 0) > 0 ? (
+                      <>
+                        <span className="sp-line__dot" />
+                        <span
+                          className="sp-line__trim"
+                          title={`已裁掉首尾 ${((line.trimStartMs ?? 0) + (line.trimEndMs ?? 0)) / 1000}s`}
+                        >
+                          <Scissors size={9} />
+                          {(((line.trimStartMs ?? 0) + (line.trimEndMs ?? 0)) / 1000).toFixed(2)}s
                         </span>
                       </>
                     ) : null}
@@ -549,6 +719,7 @@ export function ScriptEditor({
                     hasText={Boolean(line.text.trim())}
                     onMove={(direction) => onMoveLine(line.id, direction)}
                     onOpenVoice={() => onOpenLineVoice(line.id)}
+                    onOpenTrim={() => onOpenLineTrim(line.id)}
                     onRegenerate={() => onRegenerateLine(line.id)}
                     onRemove={() => onRemoveLine(line.id)}
                   />
@@ -583,6 +754,38 @@ export function ScriptEditor({
           结尾留白 {(project.settings.tailMs / 1000).toFixed(1)}s
         </span>
       </div>
+
+      {chipTag ? (
+        <SsmlChipDialog
+          open
+          project={project}
+          line={project.lines.find((line) => line.id === chipTag.lineId) ?? null}
+          tag={
+            project.lines
+              .find((line) => line.id === chipTag.lineId)
+              ?.ssml?.find((tag) => tag.id === chipTag.tagId) ?? null
+          }
+          onClose={() => setChipTag(null)}
+          onApply={(updated) => {
+            const line = project.lines.find((item) => item.id === chipTag.lineId);
+            if (!line) return;
+            onUpdateLine(line.id, {
+              ssml: (line.ssml ?? []).map((tag) =>
+                tag.id === updated.id ? updated : tag,
+              ),
+            });
+            setChipTag(null);
+          }}
+          onDelete={() => {
+            const line = project.lines.find((item) => item.id === chipTag.lineId);
+            if (!line) return;
+            onUpdateLine(line.id, {
+              ssml: (line.ssml ?? []).filter((tag) => tag.id !== chipTag.tagId),
+            });
+            setChipTag(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

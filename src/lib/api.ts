@@ -17,9 +17,12 @@ import type {
   RenderResult,
   SynthesisResult,
   TranscriptionResult,
+  TrimInfo,
   UpdateInfo,
+  GithubContributor,
 } from "./types";
 import {
+  mockAutoTrimLine,
   mockBootstrap,
   mockCancelRender,
   mockCheckForUpdate,
@@ -27,6 +30,7 @@ import {
   mockDeleteProject,
   mockDownloadUpdate,
   mockDuplicateProject,
+  mockGithubContributors,
   mockImportMusic,
   mockOnRenderProgress,
   mockPreviewMusic,
@@ -152,12 +156,25 @@ export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+export async function autoTrimLine(
+  project: Project,
+  lineId: string,
+): Promise<TrimInfo> {
+  if (!isDesktop) return mockAutoTrimLine(project, lineId);
+  return invoke<TrimInfo>("auto_trim_line", { project, lineId });
+}
+
+export async function githubContributors(): Promise<GithubContributor[]> {
+  if (!isDesktop) return mockGithubContributors();
+  return invoke<GithubContributor[]>("github_contributors");
+}
+
 export async function appVersion(): Promise<string> {
-  if (!isDesktop) return "0.3.0";
+  if (!isDesktop) return "0.4.0";
   try {
     return await getVersion();
   } catch {
-    return "0.3.0";
+    return "0.4.0";
   }
 }
 

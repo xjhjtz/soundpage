@@ -7,6 +7,19 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.4.0",
+    date: "2026-12-12",
+    title: "精确时间轴、首尾静音裁剪与 GitHub 贡献墙",
+    highlights: [
+      "时间轴播放头精确到毫秒，点击或拖动整轨即可跳到任意一秒。",
+      "TTS 句首/句尾静音自动裁剪，并保留 40ms 呼吸边界；每句可用波形手动微调。",
+      "生成进度在时间轴上显示独立标记，并高亮正在合成的句子。",
+      "关于页直接读取 GitHub Contributors API，显示真实贡献墙；作者名修正为 xjhjtzac。",
+      "WebView2 原生右键菜单替换为应用菜单，支持复制、粘贴与全选。",
+      "侧栏版本号改为读取实际版本，不再显示写死的 v0.1。",
+    ],
+  },
+  {
     version: "0.3.0",
     date: "2026-12-12",
     title: "旁白、逐句供应商、OTA 与关于页",
@@ -42,11 +55,14 @@ export const RELEASES: ReleaseNote[] = [
 
 export const CONTRIBUTORS = [
   {
-    name: "xjhjtz",
+    name: "xjhjtzac",
     role: "产品设计 / Rust / React",
     url: "https://github.com/xjhjtz",
     initials: "XJ",
   },
+];
+
+export const CREDITS = [
   {
     name: "Subhan",
     role: "Amicro 动效组件",

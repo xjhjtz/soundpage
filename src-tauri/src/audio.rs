@@ -103,6 +103,92 @@ pub fn duration_ms(samples: &[f32]) -> u32 {
     ((samples.len() as f64 / SAMPLE_RATE as f64) * 1000.0).round() as u32
 }
 
+/// Detect silence at the very start and end of a TTS clip.
+///
+/// This deliberately only touches the edges: pauses inside the sentence are
+/// performance, not padding. The detector uses short-time RMS with an adaptive
+/// threshold based on the clip's noise floor and its loudest frame. A short
+/// cushion is left around speech so breaths and soft onsets survive.
+pub fn detect_edge_trim(samples: &[f32]) -> (u32, u32) {
+    const FRAME_MS: u32 = 10;
+    let frame_len = (SAMPLE_RATE / 1000 * FRAME_MS) as usize;
+    if samples.len() < frame_len * 3 {
+        return (0, 0);
+    }
+    let frames = samples.len().div_ceil(frame_len);
+    let mut levels = Vec::with_capacity(frames);
+    for frame in 0..frames {
+        let start = frame * frame_len;
+        let end = (start + frame_len).min(samples.len());
+        let slice = &samples[start..end];
+        if slice.is_empty() {
+            levels.push(0.0);
+            continue;
+        }
+        let sum: f32 = slice.iter().map(|sample| sample * sample).sum();
+        levels.push((sum / slice.len() as f32).sqrt());
+    }
+
+    let peak = levels
+        .iter()
+        .copied()
+        .fold(0.0_f32, |acc, value| acc.max(value));
+    if peak < 1e-4 {
+        return (0, 0);
+    }
+
+    let mut sorted = levels.clone();
+    sorted.sort_by(f32::total_cmp);
+    let noise_floor = sorted[(sorted.len() / 10).min(sorted.len() - 1)];
+    let threshold = (peak * 0.008).max(noise_floor * 2.2).max(0.00035);
+    let first = levels.iter().position(|level| *level > threshold);
+    let last = levels.iter().rposition(|level| *level > threshold);
+    let (Some(first), Some(last)) = (first, last) else {
+        return (0, 0);
+    };
+
+    let padding_ms = 40;
+    let start = (first as u32 * FRAME_MS).saturating_sub(padding_ms);
+    let end = ((frames - 1 - last) as u32 * FRAME_MS).saturating_sub(padding_ms);
+    let raw = duration_ms(samples);
+    if start + end + 100 >= raw {
+        return (0, 0);
+    }
+    (start, end)
+}
+
+/// Clamp manual edge trims so the result always keeps a tiny audible core.
+pub fn clamp_edge_trim(samples: &[f32], start_ms: u32, end_ms: u32) -> (u32, u32) {
+    let raw = duration_ms(samples);
+    if raw <= 100 {
+        return (0, 0);
+    }
+    let start = start_ms.min(raw.saturating_sub(100));
+    let end = end_ms.min(raw.saturating_sub(start + 100));
+    (start, end)
+}
+
+/// Copy the kept span and apply a short click-free fade at both edges.
+pub fn trim_audio(samples: &[f32], start_ms: u32, end_ms: u32) -> Vec<f32> {
+    let (start_ms, end_ms) = clamp_edge_trim(samples, start_ms, end_ms);
+    let start = (start_ms as usize * SAMPLE_RATE as usize / 1000).min(samples.len());
+    let end = samples
+        .len()
+        .saturating_sub(end_ms as usize * SAMPLE_RATE as usize / 1000)
+        .max(start);
+    let mut trimmed = samples[start..end].to_vec();
+    let fade = ((SAMPLE_RATE as usize * 8) / 1000).min(trimmed.len() / 2);
+    if fade > 0 {
+        for index in 0..fade {
+            let gain = index as f32 / fade as f32;
+            trimmed[index] *= gain;
+            let tail = trimmed.len() - 1 - index;
+            trimmed[tail] *= gain;
+        }
+    }
+    trimmed
+}
+
 pub fn write_wav(path: &Path, samples: &[f32]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -435,5 +521,30 @@ mod tests {
             assert_eq!(samples.len(), (SAMPLE_RATE * 3) as usize);
             assert!(samples.iter().any(|s| s.abs() > 0.01));
         }
+    }
+
+    #[test]
+    fn edge_trim_preserves_speech_and_cushion() {
+        let rate = SAMPLE_RATE as usize;
+        let mut samples = silence(500);
+        for index in 0..rate {
+            let phase = 2.0 * PI * 440.0 * index as f32 / SAMPLE_RATE as f32;
+            samples.push(phase.sin() * 0.2);
+        }
+        samples.extend(silence(800));
+
+        let (start, end) = detect_edge_trim(&samples);
+        assert!((400..=500).contains(&start), "unexpected start trim {start}");
+        assert!((700..=800).contains(&end), "unexpected end trim {end}");
+
+        let trimmed = trim_audio(&samples, start, end);
+        let kept = duration_ms(&trimmed);
+        assert!((1000..=1200).contains(&kept), "unexpected kept duration {kept}");
+    }
+
+    #[test]
+    fn edge_trim_keeps_digital_silence_untouched() {
+        let samples = silence(1500);
+        assert_eq!(detect_edge_trim(&samples), (0, 0));
     }
 }

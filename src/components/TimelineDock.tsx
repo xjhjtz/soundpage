@@ -15,6 +15,7 @@ import {
   estimateLineMs,
   formatBytes,
   formatClock,
+  formatClockMs,
 } from "../lib/utils";
 import { cn } from "../lib/utils";
 import { IconButton } from "./ui";
@@ -48,7 +49,9 @@ export function TimelineDock({
   onOpenOutput,
 }: TimelineDockProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [scrubbing, setScrubbing] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
@@ -64,6 +67,14 @@ export function TimelineDock({
     (project.settings.intro.enabled ? project.settings.intro.durationMs : 0) +
     project.settings.tailMs;
   const displayDuration = duration > 0 ? duration * 1000 : latestRender?.durationMs ?? totalMs;
+  const playProgress =
+    displayDuration > 0 ? Math.min(1, (currentTime * 1000) / displayDuration) : 0;
+  const progress =
+    renderProgress?.stage === "done"
+      ? 1
+      : renderProgress
+        ? Math.max(0, Math.min(1, renderProgress.percent / 100))
+        : 0;
 
   const segments = useMemo<Segment[]>(() => {
     const result: Segment[] = [];
@@ -96,8 +107,18 @@ export function TimelineDock({
     return result;
   }, [project]);
 
+  const segmentOffsets = useMemo(() => {
+    let cursor = 0;
+    return segments.map((segment) => {
+      const start = cursor;
+      cursor += segment.duration;
+      return { id: segment.id, start, end: cursor };
+    });
+  }, [segments]);
+
   useEffect(() => {
     setPlaying(false);
+    setScrubbing(false);
     setCurrentTime(0);
     setDuration(0);
   }, [latestRender?.path]);
@@ -123,13 +144,24 @@ export function TimelineDock({
     }
   };
 
-  const progress =
-    renderProgress?.stage === "done"
-      ? 1
-      : renderProgress
-        ? Math.max(0, Math.min(1, renderProgress.percent / 100))
-        : 0;
-  const playProgress = displayDuration > 0 ? (currentTime * 1000) / displayDuration : 0;
+  const seekToClientX = (clientX: number) => {
+    const audio = audioRef.current;
+    const track = trackRef.current;
+    if (!audio || !track || !src) return;
+    const total = audio.duration || displayDuration / 1000;
+    if (!Number.isFinite(total) || total <= 0) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const seconds = ratio * total;
+    audio.currentTime = Math.min(seconds, Math.max(0, total - 0.001));
+    setCurrentTime(audio.currentTime);
+  };
+
+  const currentSegmentId =
+    segmentOffsets.find(
+      (segment) =>
+        currentTime * 1000 >= segment.start && currentTime * 1000 < segment.end,
+    )?.id ?? null;
 
   return (
     <section className={cn("sp-timeline", rendering && "is-rendering")}>
@@ -149,6 +181,9 @@ export function TimelineDock({
             <span className="sp-timeline__render-label">
               <LoaderCircle size={13} className="sp-spin" />
               {renderProgress?.message ?? "准备合成"}
+            </span>
+            <span className="sp-timeline__render-percent">
+              {Math.round(progress * 100)}%
             </span>
             <span className="sp-timeline__render-count">
               {renderProgress ? `${renderProgress.current} / ${renderProgress.total}` : "—"}
@@ -189,10 +224,57 @@ export function TimelineDock({
             <Play size={14} fill="currentColor" style={{ marginLeft: 1 }} />
           )}
         </button>
-        <div className="sp-timeline__track-wrap">
+        <div
+          ref={trackRef}
+          className={cn(
+            "sp-timeline__track-wrap",
+            src && "is-seekable",
+            scrubbing && "is-scrubbing",
+          )}
+          onPointerDown={(event) => {
+            if (!src || event.button !== 0) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setScrubbing(true);
+            seekToClientX(event.clientX);
+          }}
+          onPointerMove={(event) => {
+            if (scrubbing) seekToClientX(event.clientX);
+          }}
+          onPointerUp={(event) => {
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }
+            setScrubbing(false);
+          }}
+          onPointerCancel={() => setScrubbing(false)}
+          role="slider"
+          aria-label="整轨播放位置"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(displayDuration)}
+          aria-valuenow={Math.round(currentTime * 1000)}
+          tabIndex={src ? 0 : -1}
+          onKeyDown={(event) => {
+            const audio = audioRef.current;
+            if (!audio || !src) return;
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault();
+              audio.currentTime = Math.max(
+                0,
+                Math.min(
+                  audio.duration || 0,
+                  audio.currentTime + (event.key === "ArrowLeft" ? -1 : 1),
+                ),
+              );
+              setCurrentTime(audio.currentTime);
+            }
+          }}
+        >
           <div className="sp-timeline__track">
             {segments.map((segment) => {
-              const width = Math.max(5, (segment.duration / displayDuration) * 100);
+              const width = displayDuration > 0 ? (segment.duration / displayDuration) * 100 : 0;
+              const offset = segmentOffsets.find((item) => item.id === segment.id);
+              const isGenerating = renderProgress?.lineId === segment.id;
               return (
                 <div
                   key={segment.id}
@@ -200,12 +282,14 @@ export function TimelineDock({
                     "sp-segment",
                     `is-${segment.kind}`,
                     segment.speaker && `is-${segment.speaker}`,
+                    isGenerating && "is-generating",
+                    currentSegmentId === segment.id && src && "is-current",
                   )}
                   style={{ width: `${width}%` }}
                   title={
                     segment.kind === "line"
-                      ? `${String((segment.index ?? 0) + 1).padStart(2, "0")} · ${segment.label}`
-                      : segment.label
+                      ? `${String((segment.index ?? 0) + 1).padStart(2, "0")} · ${segment.label} · ${formatClockMs(offset?.start ?? 0)}`
+                      : `${segment.label} · ${formatClockMs(offset?.start ?? 0)}`
                   }
                 >
                   <span className="sp-segment__label">
@@ -221,26 +305,40 @@ export function TimelineDock({
             {src ? (
               <span
                 className="sp-timeline__playhead"
-                style={{ left: `${Math.min(100, playProgress * 100)}%` }}
-              />
+                style={{ left: `${playProgress * 100}%` }}
+              >
+                <span className="sp-timeline__playhead-bubble">
+                  {formatClockMs(currentTime * 1000)}
+                </span>
+              </span>
             ) : null}
             {rendering ? (
-              <motion.span
-                className="sp-timeline__render-fill"
-                animate={{ width: `${progress * 100}%` }}
-                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              />
+              <>
+                <motion.span
+                  className="sp-timeline__render-fill"
+                  animate={{ width: `${progress * 100}%` }}
+                  transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                />
+                <span
+                  className="sp-timeline__render-head"
+                  style={{ left: `${progress * 100}%` }}
+                >
+                  <span className="sp-timeline__render-bubble">
+                    生成 {formatClockMs(progress * displayDuration)}
+                  </span>
+                </span>
+              </>
             ) : null}
           </div>
           <div className="sp-timeline__ticks">
-            <span>00:00</span>
-            <span>{formatClock(displayDuration / 2)}</span>
-            <span>{formatClock(displayDuration)}</span>
+            <span>00:00.000</span>
+            <span>{formatClockMs(displayDuration / 2)}</span>
+            <span>{formatClockMs(displayDuration)}</span>
           </div>
         </div>
         <div className="sp-timeline__side">
           <span className="sp-timeline__time">
-            {formatClock(currentTime * 1000)} / {formatClock(displayDuration)}
+            {formatClockMs(currentTime * 1000)} / {formatClockMs(displayDuration)}
           </span>
           <span className="sp-timeline__format">
             <FileAudio size={12} /> WAV
@@ -261,6 +359,7 @@ export function TimelineDock({
           src={src}
           style={{ display: "none" }}
           onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+          onSeeked={(event) => setCurrentTime(event.currentTarget.currentTime)}
           onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
           onEnded={() => setPlaying(false)}
           onPause={() => setPlaying(false)}

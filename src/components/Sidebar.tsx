@@ -26,6 +26,7 @@ interface SidebarProps {
   catalog: ProviderInfo[];
   saveState: "saved" | "saving" | "dirty" | "error";
   updateAvailable: boolean;
+  version: string;
   onSelectProject: (id: string) => void;
   onLibrary: () => void;
   onNewProject: () => void;
@@ -48,6 +49,7 @@ export function Sidebar({
   catalog,
   saveState,
   updateAvailable,
+  version,
   onSelectProject,
   onLibrary,
   onNewProject,
@@ -186,7 +188,7 @@ export function Sidebar({
             </>
           )}
         </span>
-        <span className="sp-sidebar__version">v0.1 · LOCAL</span>
+        <span className="sp-sidebar__version">v{version} · LOCAL</span>
       </footer>
     </aside>
   );

@@ -22,10 +22,27 @@ pub enum ReadingMode {
 #[serde(rename_all = "camelCase")]
 pub struct LineAudio {
     pub path: String,
+    /// Effective duration after edge-silence trimming.
     pub duration_ms: u32,
+    #[serde(default)]
+    pub raw_duration_ms: u32,
     pub hash: String,
     pub provider_id: String,
     pub voice_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SsmlTag {
+    pub id: String,
+    /// break | prosody | emphasis | sayAs | sub
+    pub kind: String,
+    /// Character offsets in the line text. Breaks use start == end.
+    pub start: u32,
+    pub end: u32,
+    pub value: String,
+    #[serde(default)]
+    pub value2: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,6 +61,17 @@ pub struct Line {
     pub model: Option<String>,
     #[serde(default)]
     pub voice: Option<String>,
+    /// Milliseconds removed from the start of the raw TTS clip.
+    #[serde(default)]
+    pub trim_start_ms: u32,
+    /// Milliseconds removed from the end of the raw TTS clip.
+    #[serde(default)]
+    pub trim_end_ms: u32,
+    /// Set after a manual waveform adjustment. Automatic detection is paused for this line.
+    #[serde(default)]
+    pub trim_manual: bool,
+    #[serde(default)]
+    pub ssml: Vec<SsmlTag>,
 }
 
 fn default_narrator_voice() -> String {
@@ -227,10 +255,34 @@ pub struct ProviderInfo {
 #[serde(rename_all = "camelCase")]
 pub struct SynthesisResult {
     pub path: String,
+    /// Effective duration after trimming.
     pub duration_ms: u32,
+    pub raw_duration_ms: u32,
+    pub trim_start_ms: u32,
+    pub trim_end_ms: u32,
     pub size_bytes: u64,
     pub cached: bool,
     pub hash: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrimInfo {
+    pub raw_duration_ms: u32,
+    pub duration_ms: u32,
+    pub trim_start_ms: u32,
+    pub trim_end_ms: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubContributor {
+    pub login: String,
+    #[serde(alias = "avatar_url")]
+    pub avatar_url: String,
+    #[serde(alias = "html_url")]
+    pub html_url: String,
+    pub contributions: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -307,6 +359,10 @@ fn line(speaker: Speaker, text: &str, pause_after_ms: u32) -> Line {
         provider_id: None,
         model: None,
         voice: None,
+        trim_start_ms: 0,
+        trim_end_ms: 0,
+        trim_manual: false,
+        ssml: Vec::new(),
     }
 }
 

@@ -83,7 +83,10 @@ pub async fn synthesize(req: &SynthRequest) -> Result<Vec<u8>, String> {
         "X-Timestamp:{date}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{{\"context\":{{\"synthesis\":{{\"audio\":{{\"metadataoptions\":{{\"sentenceBoundaryEnabled\":false,\"wordBoundaryEnabled\":true}},\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}}}}}"
     );
     let lang = language_from_voice(voice);
-    let ssml = build_ssml(&req.text, voice, &lang, req.speed, req.pitch);
+    let ssml = req
+        .ssml
+        .clone()
+        .unwrap_or_else(|| build_ssml(&req.text, voice, &lang, req.speed, req.pitch));
     let content = format!(
         "X-RequestId:{connection_id}\r\nX-Timestamp:{date}\r\nContent-Type:application/ssml+xml\r\nPath:ssml\r\n\r\n{ssml}"
     );

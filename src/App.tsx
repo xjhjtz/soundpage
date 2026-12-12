@@ -27,6 +27,7 @@ import type {
   ProjectCreateInput,
   ProviderInfo,
   RenderProgress,
+  SynthesisResult,
   UpdateInfo,
 } from "./lib/types";
 import { formatDuration } from "./lib/utils";
@@ -37,6 +38,7 @@ import { ProjectLibrary } from "./components/ProjectLibrary";
 import { AboutView } from "./components/AboutView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ConfirmDialog, NewProjectDialog } from "./components/NewProjectDialog";
+import { AppContextMenu } from "./components/AppContextMenu";
 import { Button, useToast } from "./components/ui";
 
 function errorMessage(error: unknown): string {
@@ -60,7 +62,7 @@ function App() {
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
-  const [currentVersion, setCurrentVersion] = useState("0.3.0");
+  const [currentVersion, setCurrentVersion] = useState("0.4.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -392,32 +394,41 @@ function App() {
     project: Project,
     lineId: string,
     force = false,
-  ): Promise<string> => {
+  ): Promise<SynthesisResult> => {
     const result = await synthesizeLine(project, lineId, force);
     const next: Project = {
       ...project,
-      lines: project.lines.map((line) =>
-        line.id === lineId
-          ? {
-              ...line,
-              audio: {
+      lines: project.lines.map((line) => {
+        if (line.id !== lineId) return line;
+        const manualIsCurrent = Boolean(
+          line.trimManual && line.audio?.hash === result.hash,
+        );
+        return {
+          ...line,
+          trimStartMs: manualIsCurrent ? line.trimStartMs ?? 0 : result.trimStartMs,
+          trimEndMs: manualIsCurrent ? line.trimEndMs ?? 0 : result.trimEndMs,
+          trimManual: manualIsCurrent,
+          audio: {
                 path: result.path,
                 durationMs: result.durationMs,
+                rawDurationMs: result.rawDurationMs,
                 hash: result.hash,
-                providerId: project.settings.providerId,
+                providerId: line.providerId || project.settings.providerId,
                 voiceId:
-                  project.settings.mode === "single"
+                  line.voice ||
+                  (project.settings.mode === "single"
                     ? project.settings.voices.single
                     : line.speaker === "male"
                       ? project.settings.voices.male
-                      : project.settings.voices.female,
-              },
-            }
-          : line,
-      ),
+                      : line.speaker === "narrator"
+                        ? project.settings.voices.narrator
+                        : project.settings.voices.female),
+          },
+        };
+      }),
     };
     changeProject(next);
-    return result.path;
+    return result;
   };
 
   const handleOpenOutput = async (path: string) => {
@@ -492,6 +503,7 @@ function App() {
         catalog={catalog}
         saveState={saveState}
         updateAvailable={Boolean(updateInfo?.hasUpdate)}
+        version={currentVersion}
         onSelectProject={(id) => void selectProject(id)}
         onLibrary={() => void openLibrary()}
         onNewProject={() => setNewProjectOpen(true)}
@@ -593,6 +605,8 @@ function App() {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void handleDelete()}
       />
+
+      <AppContextMenu />
 
       <div className="sp-shortcut-hint">
         <kbd>⌘</kbd>

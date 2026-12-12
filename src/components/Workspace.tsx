@@ -25,6 +25,7 @@ import type {
   RenderProgress,
   ScriptLine,
   Speaker,
+  SynthesisResult,
 } from "../lib/types";
 import {
   activeProviderConfigured,
@@ -44,6 +45,7 @@ import {
   type ImportApplyOptions,
 } from "./ImportScriptDialog";
 import { LineVoiceDialog } from "./LineVoiceDialog";
+import { LineTrimDialog } from "./LineTrimDialog";
 import { Button, IconButton, useToast } from "./ui";
 
 interface WorkspaceProps {
@@ -63,7 +65,7 @@ interface WorkspaceProps {
     project: Project,
     lineId: string,
     force?: boolean,
-  ) => Promise<string>;
+  ) => Promise<SynthesisResult>;
 }
 
 function newLineId() {
@@ -94,6 +96,7 @@ export function Workspace({
   const [transcribing, setTranscribing] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [lineVoiceId, setLineVoiceId] = useState<string | null>(null);
+  const [trimLineId, setTrimLineId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(project.title);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
@@ -105,6 +108,7 @@ export function Workspace({
     setRenaming(false);
     setImportOpen(false);
     setLineVoiceId(null);
+    setTrimLineId(null);
   }, [project.id]);
 
   const commitRename = () => {
@@ -214,7 +218,12 @@ export function Workspace({
     });
   };
 
-  const playPreview = async (url: string, label: string) => {
+  const playPreview = async (
+    url: string,
+    label: string,
+    startSec = 0,
+    endSec?: number,
+  ) => {
     if (!url) {
       showToast(
         "浏览器预览无法播放本地音频，桌面端可用。",
@@ -230,7 +239,23 @@ export function Workspace({
       setPreviewingId(null);
       showToast("这段音频无法播放，请重新生成。", "error");
     });
+    if (endSec !== undefined) {
+      audio.addEventListener("timeupdate", () => {
+        if (audio.currentTime >= endSec) {
+          audio.pause();
+          setPreviewingId(null);
+        }
+      });
+    }
     try {
+      await new Promise<void>((resolve) => {
+        if (audio.readyState >= 1) {
+          resolve();
+          return;
+        }
+        audio.addEventListener("loadedmetadata", () => resolve(), { once: true });
+      });
+      if (startSec > 0) audio.currentTime = startSec;
       await audio.play();
       showToast(`正在试听${label}`);
     } catch {
@@ -244,10 +269,15 @@ export function Workspace({
     if (!line?.text.trim()) return;
     setPreviewingId(id);
     try {
-      const path = await onSynthesizeLine(project, id, false);
+      const result = await onSynthesizeLine(project, id, false);
       const index = project.lines.findIndex((item) => item.id === id) + 1;
-      await playPreview(audioUrl(path), `第 ${index} 句`);
-      if (!path) setPreviewingId(null);
+      await playPreview(
+        audioUrl(result.path),
+        `第 ${index} 句`,
+        result.trimStartMs / 1000,
+        (result.rawDurationMs - result.trimEndMs) / 1000,
+      );
+      if (!result.path) setPreviewingId(null);
     } catch (error) {
       setPreviewingId(null);
       showToast(error instanceof Error ? error.message : String(error), "error");
@@ -259,15 +289,20 @@ export function Workspace({
     if (!line?.text.trim()) return;
     setPreviewingId(id);
     try {
-      const path = await onSynthesizeLine(project, id, true);
+      const result = await onSynthesizeLine(project, id, true);
       const index = project.lines.findIndex((item) => item.id === id) + 1;
       showToast(`第 ${index} 句已重新生成。`, "success");
-      const baseUrl = audioUrl(path);
+      const baseUrl = audioUrl(result.path);
       const freshUrl = baseUrl
         ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}v=${Date.now()}`
         : baseUrl;
-      await playPreview(freshUrl, `第 ${index} 句`);
-      if (!path) setPreviewingId(null);
+      await playPreview(
+        freshUrl,
+        `第 ${index} 句`,
+        result.trimStartMs / 1000,
+        (result.rawDurationMs - result.trimEndMs) / 1000,
+      );
+      if (!result.path) setPreviewingId(null);
     } catch (error) {
       setPreviewingId(null);
       showToast(error instanceof Error ? error.message : String(error), "error");
@@ -614,6 +649,7 @@ export function Workspace({
               onPreviewLine={previewLine}
               onRegenerateLine={regenerateLine}
               onOpenLineVoice={setLineVoiceId}
+              onOpenLineTrim={setTrimLineId}
               onPreviewIntro={() => previewIntro(project.settings.intro.source)}
               onEditIntro={() => {
                 document
@@ -656,6 +692,21 @@ export function Workspace({
             if (!lineVoiceId) return;
             updateLine(lineVoiceId, { ...patch, audio: null });
             showToast("本句声音设置已更新，可重新生成本句。", "success");
+          }}
+        />
+
+        <LineTrimDialog
+          open={Boolean(trimLineId)}
+          project={project}
+          line={project.lines.find((line) => line.id === trimLineId) ?? null}
+          onClose={() => setTrimLineId(null)}
+          onRegenerate={() => {
+            if (trimLineId) void regenerateLine(trimLineId);
+          }}
+          onApply={(patch) => {
+            if (!trimLineId) return;
+            updateLine(trimLineId, patch);
+            showToast("首尾静音裁剪已应用，整轨会按保留语音计算间隔。", "success");
           }}
         />
 
