@@ -259,6 +259,6 @@ soundpage/
 ## 第三方与许可
 
 - 本项目代码：MIT。
-- Amicro 组件副本来自本机 `personal-homepage/src/components/amicro`，遵循其 MIT 许可；仅保留本项目实际使用的 `FadeUp`、`Stagger`、`CountUp`、`TextReveal`。
-- Outfit 字体来自本机项目 `personal-homepage`，SIL Open Font License。
+- Amicro 组件遵循其 MIT 许可；仅保留本项目实际使用的 `FadeUp`、`Stagger`、`CountUp`、`TextReveal`。
+- Outfit 字体许可 SIL Open Font License。
 
