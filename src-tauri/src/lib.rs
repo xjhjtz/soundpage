@@ -33,6 +33,7 @@ pub fn run() {
             commands::provider_catalog_command,
             commands::synthesize_line,
             commands::auto_trim_line,
+            commands::list_provider_models,
             commands::github_contributors,
             commands::render_project,
             commands::cancel_render,

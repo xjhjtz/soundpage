@@ -9,20 +9,41 @@ pub async fn synthesize(
     config: &ProviderConfig,
     req: &SynthRequest,
 ) -> Result<Vec<u8>, String> {
-    let endpoint = generation_endpoint(&config.base_url);
     let model = if req.model.is_empty() {
         &config.model
     } else {
         &req.model
     };
-    let body = serde_json::json!({
-        "model": model,
-        "input": {
-            "text": req.text,
-            "voice": req.voice,
-            "language_type": "English"
-        }
-    });
+    let audio_v31 = model.starts_with("qwen-audio-3.");
+    let endpoint = if audio_v31 {
+        audio_endpoint(&config.base_url)
+    } else {
+        generation_endpoint(&config.base_url)
+    };
+    let body = if audio_v31 {
+        let pitch = (1.0 + req.pitch * 0.06).clamp(0.5, 2.0);
+        serde_json::json!({
+            "model": model,
+            "input": {
+                "text": req.text,
+                "voice": req.voice,
+                "format": "wav",
+                "sample_rate": 24000,
+                "rate": req.speed.clamp(0.5, 2.0),
+                "pitch": pitch,
+                "language_hints": ["en"]
+            }
+        })
+    } else {
+        serde_json::json!({
+            "model": model,
+            "input": {
+                "text": req.text,
+                "voice": req.voice,
+                "language_type": "English"
+            }
+        })
+    };
     let resp = client
         .post(endpoint)
         .bearer_auth(&config.api_key)
@@ -71,6 +92,37 @@ pub async fn synthesize(
         return Ok(bytes.to_vec());
     }
     Err(format!("Qwen TTS 未返回音频：{}", brief(&value)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::audio_endpoint;
+
+    #[test]
+    fn audio_endpoint_uses_workspace_host() {
+        assert_eq!(
+            audio_endpoint("https://abc123.ap-southeast-1.maas.aliyuncs.com"),
+            "https://abc123.ap-southeast-1.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer"
+        );
+        assert_eq!(
+            audio_endpoint("https://abc123.ap-southeast-1.maas.aliyuncs.com/api/v1"),
+            "https://abc123.ap-southeast-1.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer"
+        );
+    }
+}
+
+fn audio_endpoint(base: &str) -> String {
+    let base = base.trim().trim_end_matches('/');
+    if base.ends_with("/SpeechSynthesizer") {
+        return base.to_string();
+    }
+    if base.ends_with("/api/v1") {
+        return format!("{base}/services/audio/tts/SpeechSynthesizer");
+    }
+    if base.contains("/api/v1/") {
+        return join_url(base, "services/audio/tts/SpeechSynthesizer");
+    }
+    format!("{base}/api/v1/services/audio/tts/SpeechSynthesizer")
 }
 
 fn generation_endpoint(base: &str) -> String {

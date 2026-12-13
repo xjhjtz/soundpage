@@ -25,8 +25,8 @@
 
 | 文件 | 适用场景 |
 | --- | --- |
-| [SoundPage_0.4.0_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.0_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
-| [SoundPage_0.4.0_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.0_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
+| [SoundPage_0.4.1_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.1_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
+| [SoundPage_0.4.1_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.1_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
 
 - 系统：Windows 10 / 11 x64；需要 WebView2 Runtime（Win11 通常已内置）。
 - 当前安装包未做代码签名，Windows SmartScreen 可能出现提示；选择「更多信息 → 仍要运行」。
@@ -50,6 +50,8 @@
 - **精确时间轴**：毫秒播放头，点击或拖动整轨直接 seek；生成时高亮当前句。
 - **首尾静音裁剪**：自动裁掉 TTS 句首/句尾静音，保留 40ms 呼吸边界；每句可拖波形微调。
 - **可视化 SSML**：右键插入停顿/语速/强调/读法/替换小方块；停顿显示在文本实际位置。
+- **Qwen-Audio-3.1-TTS**：支持 workspace 专属域名的 SpeechSynthesizer 端点；模型选择界面会直接向供应商请求模型列表。
+- **试听互斥与中断**：句级、前奏、整轨共用停止总线；播放新音频自动暂停旧音频，顶栏可随时停止。
 - **OTA 与关于页**：从 GitHub Releases 检查更新、下载安装器；关于页展示版本更新内容与贡献者。
 - **7 个语音入口**：Microsoft Edge TTS、小米 MiMo、DeepSeek、MiniMax、通义 Qwen TTS/ASR、智谱 GLM-TTS、任意 OpenAI 兼容网关。
 
@@ -87,6 +89,22 @@
 | 自定义右键菜单 | 关于与贡献墙 |
 | --- | --- |
 | ![右键菜单](docs/screenshots/context-menu.png) | ![关于页](docs/screenshots/about.png) |
+
+## Qwen-Audio-3.1 与模型选择
+
+Qwen 的 `qwen-audio-3.1-tts-flash` / `qwen-audio-3.1-tts-plus` 不再走旧的 multimodal 接口，而是：
+
+```text
+POST https://{WorkspaceId}.{region}.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer
+```
+
+在设置里把 Qwen 的 Base URL 填成 workspace 专属域名；旧的 `qwen3-tts-flash` 仍走 multimodal-generation。点击「从供应商请求模型列表…」会直接请求供应商的 `/models` 端点，失败才回退内置列表。
+
+![模型选择](docs/screenshots/model-picker.png)
+
+## 试听互斥
+
+句级试听、前奏和整轨播放共享停止总线。播放任意新音频时，其他音频会自动暂停；正在播放的句子按钮变成暂停图标，顶栏会出现「停止试听」。
 
 ## 关于与 OTA
 
@@ -261,4 +279,6 @@ soundpage/
 - 本项目代码：MIT。
 - Amicro 组件遵循其 MIT 许可；仅保留本项目实际使用的 `FadeUp`、`Stagger`、`CountUp`、`TextReveal`。
 - Outfit 字体许可 SIL Open Font License。
+
+
 

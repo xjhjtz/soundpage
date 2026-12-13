@@ -10,6 +10,7 @@ import {
   GripVertical,
   LoaderCircle,
   MoreHorizontal,
+  Pause,
   Play,
   Plus,
   RefreshCw,
@@ -689,12 +690,12 @@ export function ScriptEditor({
                         event.stopPropagation();
                         onPreviewLine(line.id);
                       }}
-                      title="试听本句"
-                      aria-label={`试听第 ${index + 1} 句`}
+                      title={previewing ? "停止试听本句" : "试听本句"}
+                      aria-label={previewing ? `停止试听第 ${index + 1} 句` : `试听第 ${index + 1} 句`}
                       disabled={!line.text.trim()}
                     >
                       {previewing ? (
-                        <LoaderCircle size={14} className="sp-spin" />
+                        <Pause size={13} fill="currentColor" strokeWidth={1.5} />
                       ) : (
                         <Play size={13} fill="currentColor" strokeWidth={1.5} />
                       )}

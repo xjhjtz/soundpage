@@ -7,6 +7,17 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.4.1",
+    date: "2026-12-13",
+    title: "Qwen-Audio-3.1、实时模型选择与试听中断",
+    highlights: [
+      "支持 qwen-audio-3.1-tts-flash / plus：独立 SpeechSynthesizer 端点、workspace Base URL 与新的请求/响应格式。",
+      "新增模型选择界面：直接向供应商请求模型列表，失败时回退内置列表。",
+      "试听可以随时中断；播放新音频时自动停止句级、前奏与整轨的旧音频。",
+      "合成进度改为按实际台词时长映射到时间轴，不再用粗粒度百分比猜测位置。",
+    ],
+  },
+  {
     version: "0.4.0",
     date: "2026-12-12",
     title: "精确时间轴、首尾静音裁剪与 GitHub 贡献墙",

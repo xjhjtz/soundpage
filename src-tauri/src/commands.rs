@@ -389,6 +389,144 @@ pub async fn auto_trim_line(
 }
 
 #[tauri::command]
+pub async fn list_provider_models(
+    state: State<'_, AppState>,
+    provider_id: String,
+    base_url: String,
+    api_key: String,
+) -> Result<ModelList, String> {
+    let catalog = provider_catalog();
+    let info = catalog
+        .iter()
+        .find(|provider| provider.id == provider_id)
+        .ok_or_else(|| format!("未知供应商 {provider_id}"))?;
+    let fallback = || ModelList {
+        provider_id: provider_id.clone(),
+        models: info.models.clone(),
+        source: "builtin".into(),
+        message: None,
+    };
+    if provider_id == "edge" {
+        return Ok(ModelList {
+            source: "builtin".into(),
+            message: Some("Edge TTS 的模型由客户端固定，不需要远程模型列表。".into()),
+            ..fallback()
+        });
+    }
+    if api_key.trim().is_empty() {
+        return Ok(ModelList {
+            message: Some("尚未配置 API Key，暂用内置模型列表。".into()),
+            ..fallback()
+        });
+    }
+    let base = if base_url.trim().is_empty() {
+        info.default_base_url.clone()
+    } else {
+        base_url.trim().trim_end_matches('/').to_string()
+    };
+    let endpoint = models_endpoint(&provider_id, &base);
+    let response = state
+        .client
+        .get(&endpoint)
+        .bearer_auth(api_key.trim())
+        .header("Accept", "application/json")
+        .send()
+        .await;
+    let response = match response {
+        Ok(response) => response,
+        Err(error) => {
+            return Ok(ModelList {
+                message: Some(format!("无法连接供应商模型列表：{error}")),
+                ..fallback()
+            });
+        }
+    };
+    let status = response.status();
+    let value: serde_json::Value = match response.json().await {
+        Ok(value) => value,
+        Err(error) => {
+            return Ok(ModelList {
+                message: Some(format!("模型列表返回无法解析：{error}")),
+                ..fallback()
+            });
+        }
+    };
+    if !status.is_success() {
+        return Ok(ModelList {
+            message: Some(format!(
+                "供应商模型列表返回 {status}：{}",
+                brief_json(&value)
+            )),
+            ..fallback()
+        });
+    }
+    let mut models: Vec<String> = Vec::new();
+    if let Some(rows) = value.get("data").and_then(|v| v.as_array()) {
+        for row in rows {
+            if let Some(id) = row.get("id").and_then(|v| v.as_str()) {
+                if !id.trim().is_empty() && !models.iter().any(|item| item == id) {
+                    models.push(id.to_string());
+                }
+            }
+        }
+    }
+    if models.is_empty() {
+        if let Some(rows) = value.get("models").and_then(|v| v.as_array()) {
+            for row in rows {
+                let id = row
+                    .as_str()
+                    .or_else(|| row.get("id").and_then(|v| v.as_str()))
+                    .or_else(|| row.get("name").and_then(|v| v.as_str()));
+                if let Some(id) = id.filter(|id| !id.trim().is_empty()) {
+                    if !models.iter().any(|item| item == id) {
+                        models.push(id.to_string());
+                    }
+                }
+            }
+        }
+    }
+    if models.is_empty() {
+        return Ok(ModelList {
+            message: Some("供应商没有返回可用模型，已回退内置列表。".into()),
+            ..fallback()
+        });
+    }
+    Ok(ModelList {
+        provider_id,
+        models,
+        source: "remote".into(),
+        message: None,
+    })
+}
+
+fn brief_json(value: &serde_json::Value) -> String {
+    let text = value.to_string();
+    let truncated: String = text.chars().take(260).collect();
+    if text.chars().count() > 260 {
+        format!("{truncated}…")
+    } else {
+        truncated
+    }
+}
+
+fn models_endpoint(provider_id: &str, base: &str) -> String {
+    let base = base.trim().trim_end_matches('/');
+    if provider_id == "qwen" && base.contains("dashscope.aliyuncs.com") {
+        return "https://dashscope.aliyuncs.com/compatible-mode/v1/models".into();
+    }
+    if base.ends_with("/models") {
+        return base.to_string();
+    }
+    if base.ends_with("/v1") {
+        return format!("{base}/models");
+    }
+    if base.contains("/v1/") {
+        return format!("{base}/models");
+    }
+    format!("{base}/v1/models")
+}
+
+#[tauri::command]
 pub async fn github_contributors(
     state: State<'_, AppState>,
 ) -> Result<Vec<GithubContributor>, String> {

@@ -69,12 +69,30 @@ export function TimelineDock({
   const displayDuration = duration > 0 ? duration * 1000 : latestRender?.durationMs ?? totalMs;
   const playProgress =
     displayDuration > 0 ? Math.min(1, (currentTime * 1000) / displayDuration) : 0;
-  const progress =
-    renderProgress?.stage === "done"
-      ? 1
-      : renderProgress
-        ? Math.max(0, Math.min(1, renderProgress.percent / 100))
-        : 0;
+
+  // Map generation progress onto the actual script timeline. The backend's
+  // percent is a coarse stage counter; using it directly puts the marker at
+  // the wrong second when line durations differ.
+  const lineStarts = useMemo(() => {
+    let cursor = project.settings.intro.enabled ? project.settings.intro.durationMs : 0;
+    return project.lines.map((line, index) => {
+      const start = cursor;
+      cursor += estimateLineMs(line) + (index === project.lines.length - 1 ? 0 : line.pauseAfterMs);
+      return start;
+    });
+  }, [project]);
+  const renderPositionMs = (() => {
+    if (!renderProgress) return 0;
+    if (renderProgress.stage === "done" || renderProgress.stage === "write") return totalMs;
+    if (renderProgress.stage === "mix") return totalMs;
+    if (renderProgress.lineId) {
+      const index = project.lines.findIndex((line) => line.id === renderProgress.lineId);
+      if (index >= 0) return lineStarts[index] ?? 0;
+    }
+    return 0;
+  })();
+  const renderRatio =
+    totalMs > 0 ? Math.max(0, Math.min(1, renderPositionMs / totalMs)) : 0;
 
   const segments = useMemo<Segment[]>(() => {
     const result: Segment[] = [];
@@ -128,6 +146,18 @@ export function TimelineDock({
     audioRef.current.load();
   }, [src]);
 
+  useEffect(() => {
+    const stopOther = (event: Event) => {
+      const owner = (event as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner !== "timeline") {
+        audioRef.current?.pause();
+        setPlaying(false);
+      }
+    };
+    window.addEventListener("soundpage:audio-stop", stopOther);
+    return () => window.removeEventListener("soundpage:audio-stop", stopOther);
+  }, []);
+
   const togglePlay = async () => {
     const audio = audioRef.current;
     if (!audio || !src) return;
@@ -135,6 +165,9 @@ export function TimelineDock({
       audio.pause();
       setPlaying(false);
     } else {
+      window.dispatchEvent(
+        new CustomEvent("soundpage:audio-stop", { detail: { owner: "timeline" } }),
+      );
       try {
         await audio.play();
         setPlaying(true);
@@ -183,7 +216,7 @@ export function TimelineDock({
               {renderProgress?.message ?? "准备合成"}
             </span>
             <span className="sp-timeline__render-percent">
-              {Math.round(progress * 100)}%
+              {formatClockMs(renderPositionMs)}
             </span>
             <span className="sp-timeline__render-count">
               {renderProgress ? `${renderProgress.current} / ${renderProgress.total}` : "—"}
@@ -316,15 +349,15 @@ export function TimelineDock({
               <>
                 <motion.span
                   className="sp-timeline__render-fill"
-                  animate={{ width: `${progress * 100}%` }}
+                  animate={{ width: `${renderRatio * 100}%` }}
                   transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                 />
                 <span
                   className="sp-timeline__render-head"
-                  style={{ left: `${progress * 100}%` }}
+                  style={{ left: `${renderRatio * 100}%` }}
                 >
                   <span className="sp-timeline__render-bubble">
-                    生成 {formatClockMs(progress * displayDuration)}
+                    生成 {formatClockMs(renderPositionMs)}
                   </span>
                 </span>
               </>

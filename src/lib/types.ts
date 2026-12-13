@@ -154,6 +154,13 @@ export interface TrimInfo {
   trimEndMs: number;
 }
 
+export interface ModelList {
+  providerId: string;
+  models: string[];
+  source: "remote" | "builtin";
+  message?: string | null;
+}
+
 export interface GithubContributor {
   login: string;
   avatarUrl: string;

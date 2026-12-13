@@ -9,6 +9,7 @@ import type {
   RenderProgress,
   RenderResult,
   GithubContributor,
+  ModelList,
   SynthesisResult,
   TranscriptionResult,
   TrimInfo,
@@ -111,12 +112,20 @@ export const mockCatalog: ProviderInfo[] = [
     id: "qwen",
     name: "通义 Qwen TTS / ASR",
     shortName: "QWEN",
-    description: "Qwen3-TTS Flash 与 Qwen3-ASR Flash，可合成，也可从录音转写脚本。",
+    description: "Qwen-Audio-3.1-TTS（SpeechSynthesizer 端点）与 Qwen3-TTS Flash，可合成，也可从录音转写脚本。",
     requiresKey: true,
     supportsAsr: true,
     defaultBaseUrl: "https://dashscope.aliyuncs.com",
-    models: ["qwen3-tts-flash", "qwen-tts"],
+    models: [
+      "qwen-audio-3.1-tts-flash",
+      "qwen-audio-3.1-tts-plus",
+      "qwen-audio-3.0-tts-plus",
+      "qwen-audio-3.0-tts-flash",
+      "qwen3-tts-flash",
+      "qwen-tts",
+    ],
     femaleVoices: [
+      voice("longanhuan_v3.1", "龙安欢 · qwen-audio 3.1", "female", "multi"),
       voice("Cherry", "Cherry · 英文/中文", "female", "multi"),
       voice("Serena", "Serena · 英文/中文", "female", "multi"),
       voice("Chelsie", "Chelsie · 英文/中文", "female", "multi"),
@@ -125,7 +134,7 @@ export const mockCatalog: ProviderInfo[] = [
       voice("Ethan", "Ethan · 英文/中文", "male", "multi"),
       voice("Dylan", "Dylan · 英文/中文", "male", "multi"),
     ],
-    note: "TTS 走 DashScope multimodal-generation；ASR 使用录音转写接口。",
+    note: "qwen-audio-3.1 使用 workspace 专属域名 + /api/v1/services/audio/tts/SpeechSynthesizer；旧 qwen3-tts-flash 走 multimodal-generation。",
   },
   {
     id: "glm",
@@ -557,6 +566,17 @@ export async function mockAutoTrimLine(
   };
 }
 
+export async function mockListProviderModels(providerId: string): Promise<ModelList> {
+  const provider = mockCatalog.find((item) => item.id === providerId);
+  await wait(320);
+  return {
+    providerId,
+    models: provider?.models ?? [],
+    source: "builtin",
+    message: "浏览器设计预览使用内置模型列表；桌面端会直接向供应商请求。",
+  };
+}
+
 export async function mockGithubContributors(): Promise<GithubContributor[]> {
   await wait(380);
   return [
@@ -671,10 +691,10 @@ export async function mockTranscribe(): Promise<TranscriptionResult> {
 export async function mockCheckForUpdate(): Promise<UpdateInfo> {
   await wait(700);
   return {
-    currentVersion: "0.4.0",
-    latestVersion: "0.4.0",
+    currentVersion: "0.4.1",
+    latestVersion: "0.4.1",
     hasUpdate: false,
-    releaseName: "声页 SoundPage v0.4.0",
+    releaseName: "声页 SoundPage v0.4.1",
     notes: "当前为浏览器设计预览，更新检查在桌面端从 GitHub Releases 读取。",
     releaseUrl: "https://github.com/xjhjtz/soundpage/releases/latest",
     publishedAt: new Date().toISOString(),
@@ -685,3 +705,4 @@ export async function mockCheckForUpdate(): Promise<UpdateInfo> {
 export async function mockDownloadUpdate(): Promise<string> {
   throw new Error("浏览器预览无法下载安装器，请使用桌面端。");
 }
+

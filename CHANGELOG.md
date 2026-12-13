@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.4.1 — 2026-12-13
+
+### 新增
+
+- **Qwen-Audio-3.1-TTS**：支持 `qwen-audio-3.1-tts-flash`、`qwen-audio-3.1-tts-plus`、3.0 系列；使用 workspace 专属域名的 `/api/v1/services/audio/tts/SpeechSynthesizer`，保留旧 `qwen3-tts-flash` multimodal 路径。
+- **模型选择界面**：设置里直接向供应商请求 `/models`，显示实时结果并支持搜索、重新请求；失败回退内置列表。
+- **试听中断与互斥播放**：句级、前奏、整轨试听共享停止总线，播放新音频会暂停旧音频；顶栏提供“停止试听”。
+- **进度校准**：时间轴上的合成标记按当前句在整轨中的真实时间位置移动，顶栏显示当前句数，不再用粗百分比。
+
 ## v0.4.0 — 2026-12-12
 
 ### 新增

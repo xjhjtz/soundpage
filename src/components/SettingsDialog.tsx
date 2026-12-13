@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from "react";
 import type { AppSettings, ProviderConfig, ProviderInfo } from "../lib/types";
 import { cn } from "../lib/utils";
+import { ModelPickerDialog } from "./ModelPickerDialog";
 import { Button, Dialog, Field } from "./ui";
 
 interface SettingsDialogProps {
@@ -34,6 +35,7 @@ export function SettingsDialog({
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -242,6 +244,13 @@ export function SettingsDialog({
                             <option key={model} value={model} />
                           ))}
                         </datalist>
+                        <button
+                          type="button"
+                          className="sp-model-picker-trigger"
+                          onClick={() => setModelPickerOpen(true)}
+                        >
+                          从供应商请求模型列表…
+                        </button>
                       </Field>
                       <Field
                         label="ASR 模型"
@@ -262,6 +271,14 @@ export function SettingsDialog({
                   <div className="sp-settings__note">
                     <span>NOTE</span>
                     <p>{providerInfo.note}</p>
+                    {providerInfo.id === "qwen" &&
+                    config.model.startsWith("qwen-audio-3.") ? (
+                      <p className="sp-settings__model-warning">
+                        qwen-audio-3.1 系列需要把 Base URL 填成 workspace 专属域名
+                        （如 https://YOUR_WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com），
+                        程序会调用 /api/v1/services/audio/tts/SpeechSynthesizer。
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="sp-settings__status-row">
@@ -302,6 +319,14 @@ export function SettingsDialog({
           </div>
         </footer>
       </div>
+
+      <ModelPickerDialog
+        open={modelPickerOpen}
+        provider={providerInfo ?? null}
+        config={config}
+        onClose={() => setModelPickerOpen(false)}
+        onSelect={(model) => updateProvider({ model })}
+      />
     </Dialog>
   );
 }

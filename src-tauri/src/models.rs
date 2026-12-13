@@ -237,6 +237,16 @@ pub struct VoiceOption {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ModelList {
+    pub provider_id: String,
+    pub models: Vec<String>,
+    /// "remote" when returned by the provider, "builtin" when it fell back.
+    pub source: String,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProviderInfo {
     pub id: String,
     pub name: String,
@@ -699,12 +709,20 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             id: "qwen".into(),
             name: "通义 Qwen TTS / ASR".into(),
             short_name: "QWEN".into(),
-            description: "Qwen3-TTS Flash 与 Qwen3-ASR Flash，可合成，也可从录音转写脚本。".into(),
+            description: "Qwen-Audio-3.1-TTS（SpeechSynthesizer 端点）与 Qwen3-TTS Flash，可合成，也可从录音转写脚本。".into(),
             requires_key: true,
             supports_asr: true,
             default_base_url: "https://dashscope.aliyuncs.com".into(),
-            models: vec!["qwen3-tts-flash".into(), "qwen-tts".into()],
+            models: vec![
+                "qwen-audio-3.1-tts-flash".into(),
+                "qwen-audio-3.1-tts-plus".into(),
+                "qwen-audio-3.0-tts-plus".into(),
+                "qwen-audio-3.0-tts-flash".into(),
+                "qwen3-tts-flash".into(),
+                "qwen-tts".into(),
+            ],
             female_voices: vec![
+                voice("longanhuan_v3.1", "龙安欢 · qwen-audio 3.1", "female", "multi"),
                 voice("Cherry", "Cherry · 英文/中文", "female", "multi"),
                 voice("Serena", "Serena · 英文/中文", "female", "multi"),
                 voice("Chelsie", "Chelsie · 英文/中文", "female", "multi"),
@@ -713,7 +731,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
                 voice("Ethan", "Ethan · 英文/中文", "male", "multi"),
                 voice("Dylan", "Dylan · 英文/中文", "male", "multi"),
             ],
-            note: "TTS 走 DashScope multimodal-generation；ASR 使用录音转写接口。".into(),
+            note: "qwen-audio-3.1 使用 workspace 专属域名 + /api/v1/services/audio/tts/SpeechSynthesizer；旧 qwen3-tts-flash 走 multimodal-generation。".into(),
         },
         ProviderInfo {
             id: "glm".into(),

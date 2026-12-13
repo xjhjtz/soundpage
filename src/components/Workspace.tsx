@@ -93,6 +93,7 @@ export function Workspace({
   const { showToast } = useToast();
   const [activeLineId, setActiveLineId] = useState<string | null>(project.lines[0]?.id ?? null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [lineVoiceId, setLineVoiceId] = useState<string | null>(null);
@@ -100,6 +101,7 @@ export function Workspace({
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(project.title);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
+  const previewSeq = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -119,10 +121,27 @@ export function Workspace({
     setRenaming(false);
   };
 
+  const stopPreview = () => {
+    previewSeq.current += 1;
+    previewAudio.current?.pause();
+    previewAudio.current = null;
+    setPreviewing(false);
+    setPreviewingId(null);
+  };
+
   useEffect(() => {
     return () => {
       previewAudio.current?.pause();
     };
+  }, []);
+
+  useEffect(() => {
+    const stopOther = (event: Event) => {
+      const owner = (event as CustomEvent<{ owner?: string }>).detail?.owner;
+      if (owner !== "workspace") stopPreview();
+    };
+    window.addEventListener("soundpage:audio-stop", stopOther);
+    return () => window.removeEventListener("soundpage:audio-stop", stopOther);
   }, []);
 
   const updateLine = (id: string, patch: Partial<ScriptLine>) => {
@@ -231,12 +250,19 @@ export function Workspace({
       );
       return;
     }
+    window.dispatchEvent(
+      new CustomEvent("soundpage:audio-stop", { detail: { owner: "workspace" } }),
+    );
     previewAudio.current?.pause();
     const audio = new Audio(url);
     previewAudio.current = audio;
-    audio.addEventListener("ended", () => setPreviewingId(null));
+    audio.addEventListener("ended", () => {
+      setPreviewingId(null);
+      setPreviewing(false);
+    });
     audio.addEventListener("error", () => {
       setPreviewingId(null);
+      setPreviewing(false);
       showToast("这段音频无法播放，请重新生成。", "error");
     });
     if (endSec !== undefined) {
@@ -257,19 +283,27 @@ export function Workspace({
       });
       if (startSec > 0) audio.currentTime = startSec;
       await audio.play();
-      showToast(`正在试听${label}`);
+      setPreviewing(true);
+      showToast(`正在试听${label}，点击停止可中断`);
     } catch {
       setPreviewingId(null);
+      setPreviewing(false);
       showToast("音频播放失败。", "error");
     }
   };
 
   const previewLine = async (id: string) => {
+    if (previewingId === id) {
+      stopPreview();
+      return;
+    }
     const line = project.lines.find((item) => item.id === id);
     if (!line?.text.trim()) return;
+    const seq = ++previewSeq.current;
     setPreviewingId(id);
     try {
       const result = await onSynthesizeLine(project, id, false);
+      if (seq !== previewSeq.current) return;
       const index = project.lines.findIndex((item) => item.id === id) + 1;
       await playPreview(
         audioUrl(result.path),
@@ -287,9 +321,11 @@ export function Workspace({
   const regenerateLine = async (id: string) => {
     const line = project.lines.find((item) => item.id === id);
     if (!line?.text.trim()) return;
+    const seq = ++previewSeq.current;
     setPreviewingId(id);
     try {
       const result = await onSynthesizeLine(project, id, true);
+      if (seq !== previewSeq.current) return;
       const index = project.lines.findIndex((item) => item.id === id) + 1;
       showToast(`第 ${index} 句已重新生成。`, "success");
       const baseUrl = audioUrl(result.path);
@@ -433,7 +469,6 @@ export function Workspace({
   const provider = catalog.find((item) => item.id === project.settings.providerId);
   const latestRender = project.renders[0] ?? null;
   const duration = estimateProjectMs(project);
-  const progressPercent = Math.round(renderProgress?.percent ?? 0);
   const unitNumber =
     project.unit.match(/\d+/)?.[0]?.padStart(2, "0") ??
     project.id.slice(-2).toUpperCase();
@@ -477,23 +512,38 @@ export function Workspace({
             <div className="sp-topbar__rendering">
               <span>
                 <LoaderCircle size={13} className="sp-spin" />
-                {progressPercent}%
+                {renderProgress
+                  ? `${renderProgress.current}/${renderProgress.total} 句`
+                  : "准备中"}
               </span>
               <button type="button" onClick={onCancelRender} title="停止合成">
                 <CircleStop size={14} /> 停止
               </button>
             </div>
           ) : (
-            <Button
-              variant="primary"
-              size="md"
-              icon={AudioLines}
-              onClick={onRender}
-              disabled={!providerConfigured}
-              title={providerConfigured ? "生成整轨 WAV" : "请先配置供应商"}
-            >
-              生成整轨
-            </Button>
+            <>
+              {previewing ? (
+                <Button
+                  variant="ghost"
+                  size="md"
+                  icon={CircleStop}
+                  onClick={stopPreview}
+                  title="停止当前试听"
+                >
+                  停止试听
+                </Button>
+              ) : null}
+              <Button
+                variant="primary"
+                size="md"
+                icon={AudioLines}
+                onClick={onRender}
+                disabled={!providerConfigured}
+                title={providerConfigured ? "生成整轨 WAV" : "请先配置供应商"}
+              >
+                生成整轨
+              </Button>
+            </>
           )}
         </div>
       </header>

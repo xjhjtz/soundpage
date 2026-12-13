@@ -20,6 +20,7 @@ import type {
   TrimInfo,
   UpdateInfo,
   GithubContributor,
+  ModelList,
 } from "./types";
 import {
   mockAutoTrimLine,
@@ -32,6 +33,7 @@ import {
   mockDuplicateProject,
   mockGithubContributors,
   mockImportMusic,
+  mockListProviderModels,
   mockOnRenderProgress,
   mockPreviewMusic,
   mockRenderProject,
@@ -169,12 +171,25 @@ export async function githubContributors(): Promise<GithubContributor[]> {
   return invoke<GithubContributor[]>("github_contributors");
 }
 
+export async function listProviderModels(
+  providerId: string,
+  baseUrl: string,
+  apiKey: string,
+): Promise<ModelList> {
+  if (!isDesktop) return mockListProviderModels(providerId);
+  return invoke<ModelList>("list_provider_models", {
+    providerId,
+    baseUrl,
+    apiKey,
+  });
+}
+
 export async function appVersion(): Promise<string> {
-  if (!isDesktop) return "0.4.0";
+  if (!isDesktop) return "0.4.1";
   try {
     return await getVersion();
   } catch {
-    return "0.4.0";
+    return "0.4.1";
   }
 }
 
@@ -205,3 +220,4 @@ export async function openExternalUrl(url: string): Promise<void> {
   }
   await openUrl(url);
 }
+
