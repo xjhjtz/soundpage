@@ -4,12 +4,12 @@
 
 ## Qwen-Audio-3.1
 
-- 新增 `qwen-audio-3.1-tts-flash`、`qwen-audio-3.1-tts-plus`、`qwen-audio-3.0-tts-plus`、`qwen-audio-3.0-tts-flash`。
+- 新增 `qwen-audio-3.1-tts-flash`、`qwen-audio-3.1-tts-plus`。
 - 这些模型使用独立端点：
   `https://{WorkspaceId}.{region}.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer`
 - 在设置里把 Qwen 的 Base URL 改成你的 workspace 专属域名；旧的 `qwen3-tts-flash` 继续走 multimodal-generation。
 - 请求会发送 `format: wav`、`sample_rate: 24000`、语速、音高和 `language_hints`。
-- 新增 `longanhuan_v3.1` 音色入口；不同模型可用音色以供应商实际支持为准。
+- 新增 Qwen-Audio-3.1 音色表（Longanhuan / Longanlingxin / Emily / Luna / Ava / Bella / Xunanchuan / Eric / Luca / Brian / David 等）。切换模型会自动收窄音色列表；旧项目里的 Cherry 等旧音色会在合成前自动映射到 Emily/Eric/longanhuan，避免 `InvalidParameter 411`。
 
 ## 模型选择
 
@@ -35,3 +35,4 @@
 - **便携版**：`SoundPage_0.4.1_x64-portable.zip`
 
 系统要求：Windows 10 / 11 x64。安装包未做代码签名，SmartScreen 提示时选择「更多信息 → 仍要运行」。
+

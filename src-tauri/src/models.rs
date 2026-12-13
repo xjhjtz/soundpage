@@ -270,6 +270,8 @@ pub struct SynthesisResult {
     pub raw_duration_ms: u32,
     pub trim_start_ms: u32,
     pub trim_end_ms: u32,
+    pub provider_id: String,
+    pub voice_id: String,
     pub size_bytes: u64,
     pub cached: bool,
     pub hash: String,
@@ -716,18 +718,27 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             models: vec![
                 "qwen-audio-3.1-tts-flash".into(),
                 "qwen-audio-3.1-tts-plus".into(),
-                "qwen-audio-3.0-tts-plus".into(),
-                "qwen-audio-3.0-tts-flash".into(),
                 "qwen3-tts-flash".into(),
                 "qwen-tts".into(),
             ],
             female_voices: vec![
                 voice("longanhuan_v3.1", "龙安欢 · qwen-audio 3.1", "female", "multi"),
+                voice("longanlingxin_v3.1", "龙安灵心 · qwen-audio 3.1", "female", "multi"),
+                voice("longanfengyue_v3.1", "龙安丰月 · qwen-audio 3.1", "female", "multi"),
+                voice("Emily_v3.1", "Emily · 英式女声 3.1", "female", "en-GB"),
+                voice("Luna_v3.1", "Luna · 英式女声 3.1", "female", "en-GB"),
+                voice("Ava_v3.1", "Ava · 美式女声 3.1", "female", "en-US"),
+                voice("loongbella_v3.1", "Bella · 英语/新闻 3.1", "female", "en-US"),
                 voice("Cherry", "Cherry · 英文/中文", "female", "multi"),
                 voice("Serena", "Serena · 英文/中文", "female", "multi"),
                 voice("Chelsie", "Chelsie · 英文/中文", "female", "multi"),
             ],
             male_voices: vec![
+                voice("xunanchuan_v3.1", "徐南川 · qwen-audio 3.1", "male", "multi"),
+                voice("Eric_v3.1", "Eric · 英式男声 3.1", "male", "en-GB"),
+                voice("Luca_v3.1", "Luca · 英式男声 3.1", "male", "en-GB"),
+                voice("Brian_v3.1", "Brian · 美式男声 3.1", "male", "en-US"),
+                voice("David_v3.1", "David · 美式男声 3.1", "male", "en-US"),
                 voice("Ethan", "Ethan · 英文/中文", "male", "multi"),
                 voice("Dylan", "Dylan · 英文/中文", "male", "multi"),
             ],
@@ -823,3 +834,5 @@ pub fn default_provider_configs() -> Vec<ProviderConfig> {
         })
         .collect()
 }
+
+

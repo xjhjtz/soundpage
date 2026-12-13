@@ -142,6 +142,8 @@ export interface SynthesisResult {
   rawDurationMs: number;
   trimStartMs: number;
   trimEndMs: number;
+  providerId: string;
+  voiceId: string;
   sizeBytes: number;
   cached: boolean;
   hash: string;
@@ -225,3 +227,4 @@ export interface ProjectCreateInput {
 
 export type WorkspaceTab = "script" | "timeline" | "notes";
 export type AppView = "workspace" | "library" | "about";
+

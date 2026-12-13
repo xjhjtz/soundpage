@@ -119,18 +119,27 @@ export const mockCatalog: ProviderInfo[] = [
     models: [
       "qwen-audio-3.1-tts-flash",
       "qwen-audio-3.1-tts-plus",
-      "qwen-audio-3.0-tts-plus",
-      "qwen-audio-3.0-tts-flash",
       "qwen3-tts-flash",
       "qwen-tts",
     ],
     femaleVoices: [
       voice("longanhuan_v3.1", "龙安欢 · qwen-audio 3.1", "female", "multi"),
+      voice("longanlingxin_v3.1", "龙安灵心 · qwen-audio 3.1", "female", "multi"),
+      voice("longanfengyue_v3.1", "龙安丰月 · qwen-audio 3.1", "female", "multi"),
+      voice("Emily_v3.1", "Emily · 英式女声 3.1", "female", "en-GB"),
+      voice("Luna_v3.1", "Luna · 英式女声 3.1", "female", "en-GB"),
+      voice("Ava_v3.1", "Ava · 美式女声 3.1", "female", "en-US"),
+      voice("loongbella_v3.1", "Bella · 英语/新闻 3.1", "female", "en-US"),
       voice("Cherry", "Cherry · 英文/中文", "female", "multi"),
       voice("Serena", "Serena · 英文/中文", "female", "multi"),
       voice("Chelsie", "Chelsie · 英文/中文", "female", "multi"),
     ],
     maleVoices: [
+      voice("xunanchuan_v3.1", "徐南川 · qwen-audio 3.1", "male", "multi"),
+      voice("Eric_v3.1", "Eric · 英式男声 3.1", "male", "en-GB"),
+      voice("Luca_v3.1", "Luca · 英式男声 3.1", "male", "en-GB"),
+      voice("Brian_v3.1", "Brian · 美式男声 3.1", "male", "en-US"),
+      voice("David_v3.1", "David · 美式男声 3.1", "male", "en-US"),
       voice("Ethan", "Ethan · 英文/中文", "male", "multi"),
       voice("Dylan", "Dylan · 英文/中文", "male", "multi"),
     ],
@@ -542,6 +551,8 @@ export async function mockSynthesizeLine(project: Project, lineIdValue: string):
     rawDurationMs,
     trimStartMs: 240,
     trimEndMs: 180,
+    providerId: project.settings.providerId,
+    voiceId: project.settings.voices.female,
     sizeBytes: 0,
     cached: false,
     hash: `preview-${line.id}`,
@@ -705,4 +716,7 @@ export async function mockCheckForUpdate(): Promise<UpdateInfo> {
 export async function mockDownloadUpdate(): Promise<string> {
   throw new Error("浏览器预览无法下载安装器，请使用桌面端。");
 }
+
+
+
 

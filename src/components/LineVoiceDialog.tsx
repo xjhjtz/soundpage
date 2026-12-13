@@ -8,7 +8,7 @@ import type {
   Speaker,
   VoiceOption,
 } from "../lib/types";
-import { cn } from "../lib/utils";
+import { cn, voicesForModel } from "../lib/utils";
 import { Button, Dialog, Field, Segmented, Select } from "./ui";
 
 interface LineVoiceDialogProps {
@@ -25,18 +25,21 @@ function preferredVoice(
   provider: ProviderInfo,
   speaker: Speaker,
   mode: Project["settings"]["mode"],
+  model: string,
 ): string {
+  const voices = voicesForModel(provider, model);
   if (mode === "single" || speaker === "narrator") {
-    return provider.femaleVoices[0]?.id ?? provider.maleVoices[0]?.id ?? "";
+    return voices.female[0]?.id ?? voices.male[0]?.id ?? "";
   }
   if (speaker === "male") {
-    return provider.maleVoices[0]?.id ?? provider.femaleVoices[0]?.id ?? "";
+    return voices.male[0]?.id ?? voices.female[0]?.id ?? "";
   }
-  return provider.femaleVoices[0]?.id ?? provider.maleVoices[0]?.id ?? "";
+  return voices.female[0]?.id ?? voices.male[0]?.id ?? "";
 }
 
-function voiceList(provider: ProviderInfo): VoiceOption[] {
-  return [...provider.femaleVoices, ...provider.maleVoices];
+function voiceList(provider: ProviderInfo, model: string): VoiceOption[] {
+  const voices = voicesForModel(provider, model);
+  return [...voices.female, ...voices.male];
 }
 
 export function LineVoiceDialog({
@@ -60,7 +63,7 @@ export function LineVoiceDialog({
     catalog.find((provider) => provider.id === project.settings.providerId) ?? catalog[0];
   const provider =
     catalog.find((item) => item.id === providerId) ?? defaultProvider;
-  const options = useMemo(() => voiceList(provider), [provider]);
+  const options = useMemo(() => voiceList(provider, model), [provider, model]);
 
   useEffect(() => {
     if (!open || !line) return;
@@ -70,6 +73,10 @@ export function LineVoiceDialog({
     const initialProvider =
       catalog.find((item) => item.id === initialProviderId) ?? defaultProvider;
     const useProjectVoices = initialProviderId === project.settings.providerId;
+    const initialModel = line.model ||
+      (useProjectVoices
+        ? project.settings.model
+        : initialProvider.models[0] ?? "");
     const defaultVoice = useProjectVoices
       ? project.settings.mode === "single"
         ? project.settings.voices.single
@@ -78,15 +85,16 @@ export function LineVoiceDialog({
           : line.speaker === "narrator"
             ? project.settings.voices.narrator || project.settings.voices.single
             : project.settings.voices.female
-      : preferredVoice(initialProvider, line.speaker, project.settings.mode);
+      : preferredVoice(initialProvider, line.speaker, project.settings.mode, initialModel);
+    const available = voiceList(initialProvider, initialModel);
+    const resolvedVoice = available.some((item) => item.id === defaultVoice)
+      ? defaultVoice
+      : (available[0]?.id ?? defaultVoice);
     setProviderId(initialProviderId);
-    setVoice(line.voice || defaultVoice);
-    setModel(
-      line.model ||
-        (initialProviderId === project.settings.providerId
-          ? project.settings.model
-          : initialProvider.models[0] ?? ""),
-    );
+    setVoice(available.some((item) => item.id === (line.voice || resolvedVoice))
+      ? (line.voice || resolvedVoice)
+      : resolvedVoice);
+    setModel(initialModel);
   }, [open, line, project, catalog, defaultProvider]);
 
   if (!line || !provider) return null;
@@ -95,18 +103,23 @@ export function LineVoiceDialog({
     const next = catalog.find((item) => item.id === id) ?? defaultProvider;
     setProviderId(id);
     const useProjectVoices = id === project.settings.providerId;
+    const nextModel = useProjectVoices ? project.settings.model : next.models[0] ?? "";
+    const available = voiceList(next, nextModel);
+    const requested = useProjectVoices
+      ? project.settings.mode === "single"
+        ? project.settings.voices.single
+        : line.speaker === "male"
+          ? project.settings.voices.male
+          : line.speaker === "narrator"
+            ? project.settings.voices.narrator || project.settings.voices.single
+            : project.settings.voices.female
+      : preferredVoice(next, line.speaker, project.settings.mode, nextModel);
     setVoice(
-      useProjectVoices
-        ? project.settings.mode === "single"
-          ? project.settings.voices.single
-          : line.speaker === "male"
-            ? project.settings.voices.male
-            : line.speaker === "narrator"
-              ? project.settings.voices.narrator || project.settings.voices.single
-              : project.settings.voices.female
-        : preferredVoice(next, line.speaker, project.settings.mode),
+      available.some((item) => item.id === requested)
+        ? requested
+        : (available[0]?.id ?? requested),
     );
-    setModel(useProjectVoices ? project.settings.model : next.models[0] ?? "");
+    setModel(nextModel);
   };
 
   const apply = () => {
@@ -188,7 +201,14 @@ export function LineVoiceDialog({
                   className="sp-input"
                   list={`line-models-${line.id}`}
                   value={model}
-                  onChange={(event) => setModel(event.target.value)}
+                  onChange={(event) => {
+                    const nextModel = event.target.value;
+                    setModel(nextModel);
+                    const available = voiceList(provider, nextModel);
+                    if (!available.some((item) => item.id === voice)) {
+                      setVoice(available[0]?.id ?? voice);
+                    }
+                  }}
                   spellCheck={false}
                 />
                 <datalist id={`line-models-${line.id}`}>

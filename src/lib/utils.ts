@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { Project, ScriptLine } from "./types";
+import type { Project, ProviderInfo, ScriptLine, VoiceOption } from "./types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -49,6 +49,34 @@ export function formatDate(iso: string): string {
   return date.toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
 }
 
+export function voicesForModel(
+  provider: ProviderInfo,
+  model: string,
+): { female: VoiceOption[]; male: VoiceOption[] } {
+  if (provider.id === "qwen" && model.startsWith("qwen-audio-3.1")) {
+    const femaleOrder = ["Emily_v3.1", "Luna_v3.1", "Ava_v3.1"];
+    const maleOrder = ["Eric_v3.1", "Luca_v3.1", "Brian_v3.1", "David_v3.1"];
+    const rank = (order: string[], id: string) => {
+      const index = order.indexOf(id);
+      return index >= 0 ? index : 9;
+    };
+    return {
+      female: provider.femaleVoices
+        .filter((voice) => voice.id.endsWith("_v3.1"))
+        .sort((a, b) => rank(femaleOrder, a.id) - rank(femaleOrder, b.id)),
+      male: provider.maleVoices
+        .filter((voice) => voice.id.endsWith("_v3.1"))
+        .sort((a, b) => rank(maleOrder, a.id) - rank(maleOrder, b.id)),
+    };
+  }
+  if (provider.id === "qwen") {
+    return {
+      female: provider.femaleVoices.filter((voice) => !voice.id.endsWith("_v3.1")),
+      male: provider.maleVoices.filter((voice) => !voice.id.endsWith("_v3.1")),
+    };
+  }
+  return { female: provider.femaleVoices, male: provider.maleVoices };
+}
 export function estimateLineMs(line: ScriptLine): number {
   if (line.audio?.durationMs) return line.audio.durationMs;
   const words = line.text.trim().split(/\s+/).filter(Boolean).length;
@@ -90,3 +118,6 @@ export function hashBars(seed: string, count = 18): number[] {
     return 18 + (hash % 68);
   });
 }
+
+
+

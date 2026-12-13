@@ -413,16 +413,8 @@ function App() {
                 durationMs: result.durationMs,
                 rawDurationMs: result.rawDurationMs,
                 hash: result.hash,
-                providerId: line.providerId || project.settings.providerId,
-                voiceId:
-                  line.voice ||
-                  (project.settings.mode === "single"
-                    ? project.settings.voices.single
-                    : line.speaker === "male"
-                      ? project.settings.voices.male
-                      : line.speaker === "narrator"
-                        ? project.settings.voices.narrator
-                        : project.settings.voices.female),
+                providerId: result.providerId,
+                voiceId: result.voiceId,
           },
         };
       }),

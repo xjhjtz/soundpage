@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { useEffect } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -20,7 +21,7 @@ import type {
   ProjectSettings,
   ProviderInfo,
 } from "../lib/types";
-import { cn, formatBytes, formatDuration } from "../lib/utils";
+import { cn, formatBytes, formatDuration, voicesForModel } from "../lib/utils";
 import { Waveform } from "./Waveform";
 import { Button, Field, IconButton, Segmented, Select, Slider, Toggle } from "./ui";
 
@@ -88,19 +89,41 @@ export function Inspector({
   const providerConfig = settings.providers.find((item) => item.id === provider.id);
   const configured = provider.id === "edge" || Boolean(providerConfig?.apiKey.trim());
   const mode = project.settings.mode;
+  const voices = voicesForModel(provider, project.settings.model);
+
+  useEffect(() => {
+    const current = project.settings.voices;
+    const combined = [...voices.female, ...voices.male];
+    const pick = (list: { id: string }[], value: string) =>
+      list.some((voice) => voice.id === value) ? value : (list[0]?.id ?? value);
+    const next = {
+      female: pick(voices.female, current.female),
+      male: pick(voices.male, current.male),
+      single: pick(combined, current.single),
+      narrator: pick(combined, current.narrator),
+    };
+    if (
+      next.female !== current.female ||
+      next.male !== current.male ||
+      next.single !== current.single ||
+      next.narrator !== current.narrator
+    ) {
+      onUpdateSettings({ voices: next });
+    }
+  }, [provider.id, project.settings.model, project.settings.voices, onUpdateSettings]);
 
   const femaleVoice =
-    provider.femaleVoices.find((voice) => voice.id === project.settings.voices.female) ??
-    provider.femaleVoices[0];
+    voices.female.find((voice) => voice.id === project.settings.voices.female) ??
+    voices.female[0];
   const maleVoice =
-    provider.maleVoices.find((voice) => voice.id === project.settings.voices.male) ??
-    provider.maleVoices[0];
+    voices.male.find((voice) => voice.id === project.settings.voices.male) ??
+    voices.male[0];
   const singleVoice =
-    [...provider.femaleVoices, ...provider.maleVoices].find(
+    [...voices.female, ...voices.male].find(
       (voice) => voice.id === project.settings.voices.single,
-    ) ?? provider.femaleVoices[0];
+    ) ?? voices.female[0];
   const narratorVoice =
-    [...provider.femaleVoices, ...provider.maleVoices].find(
+    [...voices.female, ...voices.male].find(
       (voice) => voice.id === project.settings.voices.narrator,
     ) ?? singleVoice;
   const selectedVoice = mode === "single" ? singleVoice : femaleVoice;
@@ -108,14 +131,16 @@ export function Inspector({
   const chooseProvider = (id: string) => {
     const next = catalog.find((item) => item.id === id);
     if (!next) return;
+    const firstModel = next.models[0] ?? "";
+    const nextVoices = voicesForModel(next, firstModel);
     onUpdateSettings({
       providerId: next.id,
-      model: next.models[0] ?? "",
+      model: firstModel,
       voices: {
-        female: next.femaleVoices[0]?.id ?? "",
-        male: next.maleVoices[0]?.id ?? "",
-        single: next.femaleVoices[0]?.id ?? next.maleVoices[0]?.id ?? "",
-        narrator: next.femaleVoices[0]?.id ?? next.maleVoices[0]?.id ?? "",
+        female: nextVoices.female[0]?.id ?? "",
+        male: nextVoices.male[0]?.id ?? "",
+        single: nextVoices.female[0]?.id ?? nextVoices.male[0]?.id ?? "",
+        narrator: nextVoices.female[0]?.id ?? nextVoices.male[0]?.id ?? "",
       },
     });
   };
@@ -222,7 +247,24 @@ export function Inspector({
                 className="sp-input"
                 list={`models-${provider.id}`}
                 value={project.settings.model}
-                onChange={(event) => onUpdateSettings({ model: event.target.value })}
+                onChange={(event) => {
+                  const nextModel = event.target.value;
+                  const nextVoices = voicesForModel(provider, nextModel);
+                  const combined = [...nextVoices.female, ...nextVoices.male];
+                  const pick = (list: { id: string }[], value: string) =>
+                    list.some((voice) => voice.id === value)
+                      ? value
+                      : (list[0]?.id ?? value);
+                  onUpdateSettings({
+                    model: nextModel,
+                    voices: {
+                      female: pick(nextVoices.female, project.settings.voices.female),
+                      male: pick(nextVoices.male, project.settings.voices.male),
+                      single: pick(combined, project.settings.voices.single),
+                      narrator: pick(combined, project.settings.voices.narrator),
+                    },
+                  });
+                }}
                 spellCheck={false}
               />
               <datalist id={`models-${provider.id}`}>
@@ -269,7 +311,7 @@ export function Inspector({
                   }
                   aria-label="女声音色"
                 >
-                  {provider.femaleVoices.map((voice) => (
+                  {voices.female.map((voice) => (
                     <option key={voice.id} value={voice.id}>
                       {voice.label}
                     </option>
@@ -294,7 +336,7 @@ export function Inspector({
                   }
                   aria-label="男声音色"
                 >
-                  {provider.maleVoices.map((voice) => (
+                  {voices.male.map((voice) => (
                     <option key={voice.id} value={voice.id}>
                       {voice.label}
                     </option>
@@ -320,7 +362,7 @@ export function Inspector({
                 }
                 aria-label="旁白音色"
               >
-                {[...provider.femaleVoices, ...provider.maleVoices].map((voice) => (
+                {[...voices.female, ...voices.male].map((voice) => (
                   <option key={voice.id} value={voice.id}>
                     {voice.label}
                   </option>
@@ -347,7 +389,7 @@ export function Inspector({
                 }
                 aria-label="旁白音色"
               >
-                {[...provider.femaleVoices, ...provider.maleVoices].map((voice) => (
+                {[...voices.female, ...voices.male].map((voice) => (
                   <option key={voice.id} value={voice.id}>
                     {voice.label}
                   </option>
@@ -630,3 +672,6 @@ export function Inspector({
     </aside>
   );
 }
+
+
+

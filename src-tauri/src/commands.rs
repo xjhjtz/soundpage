@@ -119,6 +119,29 @@ fn ensure_provider_ready(config: &ProviderConfig) -> Result<(), String> {
     Ok(())
 }
 
+fn normalize_qwen_audio_voice(line: &Line, model: &str, voice: &str) -> String {
+    if model.starts_with("qwen-audio-3.1") {
+        let legacy = matches!(
+            voice,
+            "Cherry" | "Serena" | "Chelsie" | "Ethan" | "Dylan" | "longanhuan" | "longxiaochun"
+        );
+        if !legacy {
+            return voice.to_string();
+        }
+        return match line.speaker {
+            Speaker::Male => "Eric_v3.1".to_string(),
+            Speaker::Narrator => "Emily_v3.1".to_string(),
+            Speaker::Female => "Emily_v3.1".to_string(),
+        };
+    }
+    if voice.ends_with("_v3.1") {
+        return match line.speaker {
+            Speaker::Male => "Ethan".to_string(),
+            Speaker::Narrator | Speaker::Female => "Cherry".to_string(),
+        };
+    }
+    voice.to_string()
+}
 fn edge_trim_for(line: &Line, samples: &[f32], hash: &str) -> (u32, u32) {
     let manual_is_current = line.trim_manual
         && line
@@ -141,8 +164,8 @@ async fn synthesize_line_to_cache(
 ) -> Result<SynthesisResult, String> {
     let provider_id = line_provider_id(project, line);
     let config = provider_config(state, &provider_id)?;
-    let voice = line_voice(project, line);
-    if voice.trim().is_empty() {
+    let requested_voice = line_voice(project, line);
+    if requested_voice.trim().is_empty() {
         return Err("尚未选择音色".into());
     }
     let model = line
@@ -160,6 +183,11 @@ async fn synthesize_line_to_cache(
             }
         })
         .unwrap_or_else(|| config.model.clone());
+    let voice = if provider_id == "qwen" {
+        normalize_qwen_audio_voice(line, &model, &requested_voice)
+    } else {
+        requested_voice
+    };
     let hash = line_hash(project, line, &provider_id, &model, &voice);
     let cache_path = state.cache_dir.join(format!("{hash}.wav"));
     if !force && cache_path.exists() {
@@ -178,6 +206,8 @@ async fn synthesize_line_to_cache(
             raw_duration_ms,
             trim_start_ms,
             trim_end_ms,
+            provider_id: provider_id.clone(),
+            voice_id: voice.clone(),
             size_bytes: size,
             cached: true,
             hash,
@@ -246,6 +276,8 @@ async fn synthesize_line_to_cache(
         raw_duration_ms,
         trim_start_ms,
         trim_end_ms,
+        provider_id,
+        voice_id: voice,
         size_bytes: size,
         cached: false,
         hash,
@@ -353,8 +385,8 @@ pub async fn synthesize_line(
         duration_ms: result.duration_ms,
         raw_duration_ms: result.raw_duration_ms,
         hash: result.hash.clone(),
-        provider_id: line_provider_id(&project, &line),
-        voice_id: line_voice(&project, &line),
+        provider_id: result.provider_id.clone(),
+        voice_id: result.voice_id.clone(),
     });
     state.save_project(project)?;
     Ok(result)
@@ -640,9 +672,9 @@ async fn render_project_inner(
             path: result.path.clone(),
             duration_ms: result.duration_ms,
             raw_duration_ms: result.raw_duration_ms,
-            hash: result.hash,
-            provider_id: line_provider_id(project, &line),
-            voice_id: line_voice(project, &line),
+            hash: result.hash.clone(),
+            provider_id: result.provider_id.clone(),
+            voice_id: result.voice_id.clone(),
         });
         let samples = tokio::task::spawn_blocking({
             let path = result.path.clone();
@@ -868,3 +900,5 @@ pub async fn transcribe_recording(
     let text = asr::transcribe(&state.client, &provider_id, &config, &path).await?;
     Ok(TranscriptionResult { text, provider_id })
 }
+
+
