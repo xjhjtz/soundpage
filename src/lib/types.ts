@@ -13,7 +13,7 @@ export interface LineAudio {
 
 export interface SsmlTag {
   id: string;
-  kind: "break" | "prosody" | "emphasis" | "sayAs" | "sub";
+  kind: "break" | "prosody" | "emphasis" | "sayAs" | "sub" | "phoneme";
   start: number;
   end: number;
   value: string;

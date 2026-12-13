@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Gauge,
   GripVertical,
+  Languages,
   LoaderCircle,
   MoreHorizontal,
   Pause,
@@ -66,6 +67,7 @@ function ssmlIcon(kind: SsmlTag["kind"]) {
   if (kind === "prosody") return Gauge;
   if (kind === "emphasis") return Bold;
   if (kind === "sayAs") return BookOpen;
+  if (kind === "phoneme") return Languages;
   return Repeat;
 }
 
@@ -76,6 +78,9 @@ function ssmlLabel(tag: SsmlTag) {
   }
   if (tag.kind === "emphasis") return `强调 ${tag.value}`;
   if (tag.kind === "sayAs") return `读作 ${tag.value}`;
+  if (tag.kind === "phoneme") {
+    return `读音 ${tag.value}: ${tag.value2 || "未填写"}`;
+  }
   return `替换 ${tag.value || "未填写"}`;
 }
 
@@ -432,8 +437,10 @@ export function ScriptEditor({
                 ? "moderate"
                 : detail.kind === "sayAs"
                   ? "date"
-                  : "",
-        value2: "0",
+                  : detail.kind === "phoneme"
+                    ? "cmu"
+                    : "",
+        value2: detail.kind === "phoneme" ? "" : "0",
       };
       onUpdateLine(line.id, { ssml: [...(line.ssml ?? []), tag] });
       onActivateLine(line.id);
@@ -790,3 +797,4 @@ export function ScriptEditor({
     </div>
   );
 }
+

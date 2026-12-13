@@ -232,37 +232,55 @@ async fn synthesize_line_to_cache(
             pitch += tag.value2.parse::<f32>().unwrap_or(0.0).clamp(-12.0, 12.0);
         }
     }
+    let qwen_phoneme = provider_id == "qwen"
+        && model.starts_with("qwen-audio-3.1")
+        && ssml::has_phoneme(line);
+    let qwen_language = if qwen_phoneme
+        && line.ssml.iter().any(|tag| tag.kind == "phoneme" && tag.value == "py")
+    {
+        "zh"
+    } else {
+        "en"
+    };
     let mut req = SynthRequest {
         text: line.text.clone(),
         voice: voice.clone(),
         model,
         speed: speed.clamp(0.5, 2.0),
         pitch: pitch.clamp(-12.0, 12.0),
-        language: "en".into(),
+        language: qwen_language.into(),
         instruction,
         ssml: None,
     };
-    // The Edge read-aloud socket is stricter than the Azure SSML schema and
-    // rejects emphasis/break documents in practice. Keep each provider on its
-    // reliable plain-text path; pauses are rendered locally, `<sub>` aliases
-    // are applied locally, and whole-line prosody maps to request speed/pitch.
-    let chunks = ssml::local_chunks(line);
-    let mut combined: Vec<f32> = Vec::new();
-    for (index, (text, pause_after)) in chunks.iter().enumerate() {
-        let mut part = req.clone();
-        part.text = text.clone();
-        part.ssml = None;
-        let raw = synthesize(&state.client, &config, &part).await?;
+    // Edge rejects raw SSML documents in practice, so only Qwen-Audio-3.1
+    // takes the phoneme document. Every other case keeps the reliable local
+    // chunk path with local pauses and `<sub>` replacement.
+    let samples = if qwen_phoneme {
+        req.ssml = Some(ssml::qwen_document(line));
+        let raw = synthesize(&state.client, &config, &req).await?;
         let ext = sniff_extension(&raw).to_string();
-        let decoded = tokio::task::spawn_blocking(move || audio::decode_audio(&raw, &ext))
+        tokio::task::spawn_blocking(move || audio::decode_audio(&raw, &ext))
             .await
-            .map_err(|e| e.to_string())??;
-        combined.extend(decoded);
-        if index + 1 < chunks.len() {
-            combined.extend(audio::silence(*pause_after));
+            .map_err(|e| e.to_string())??
+    } else {
+        let chunks = ssml::local_chunks(line);
+        let mut combined: Vec<f32> = Vec::new();
+        for (index, (text, pause_after)) in chunks.iter().enumerate() {
+            let mut part = req.clone();
+            part.text = text.clone();
+            part.ssml = None;
+            let raw = synthesize(&state.client, &config, &part).await?;
+            let ext = sniff_extension(&raw).to_string();
+            let decoded = tokio::task::spawn_blocking(move || audio::decode_audio(&raw, &ext))
+                .await
+                .map_err(|e| e.to_string())??;
+            combined.extend(decoded);
+            if index + 1 < chunks.len() {
+                combined.extend(audio::silence(*pause_after));
+            }
         }
-    }
-    let samples = combined;
+        combined
+    };
     let raw_duration_ms = audio::duration_ms(&samples);
     let (trim_start_ms, trim_end_ms) = edge_trim_for(line, &samples, &hash);
     let write_path = cache_path.clone();

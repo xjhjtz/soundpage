@@ -230,6 +230,43 @@ pub fn local_chunks(line: &Line) -> Vec<(String, u32)> {
     chunks
 }
 
+pub fn has_phoneme(line: &Line) -> bool {
+    line.ssml.iter().any(|tag| tag.kind == "phoneme")
+}
+
+/// Build the SSML document accepted by Qwen-Audio-TTS. Qwen's phoneme tag is
+/// the one place where raw SSML is actually sent to a provider; Edge rejects
+/// this document shape, so callers must gate this on the Qwen audio model.
+pub fn qwen_document(line: &Line) -> String {
+    let chars: Vec<char> = line.text.chars().collect();
+    let mut tags: Vec<&SsmlTag> = line
+        .ssml
+        .iter()
+        .filter(|tag| tag.kind == "phoneme" && tag.start < tag.end)
+        .filter(|tag| tag.end as usize <= chars.len())
+        .collect();
+    tags.sort_by_key(|tag| tag.start);
+
+    let mut body = String::new();
+    let mut cursor = 0usize;
+    for tag in tags {
+        let start = tag.start as usize;
+        if start < cursor {
+            continue;
+        }
+        body.push_str(&escape_text(&chars[cursor..start].iter().collect::<String>()));
+        let alphabet = if tag.value == "py" { "py" } else { "cmu" };
+        body.push_str(&format!(
+            "<phoneme alphabet='{alphabet}' ph='{}'>{}</phoneme>",
+            escape_attr(&tag.value2),
+            escape_text(&chars[start..tag.end as usize].iter().collect::<String>())
+        ));
+        cursor = tag.end as usize;
+    }
+    body.push_str(&escape_text(&chars[cursor..].iter().collect::<String>()));
+    format!("<speak>{body}</speak>")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +313,21 @@ mod tests {
         assert!(document.contains("<break time='650ms'/>"));
         assert!(document.contains("<emphasis level='strong'>"));
         assert!(document.contains("One"));
+    }
+
+    #[test]
+    fn qwen_document_emits_phoneme() {
+        let mut line = line_with(vec![SsmlTag {
+            id: "p".into(),
+            kind: "phoneme".into(),
+            start: 0,
+            end: 3,
+            value: "cmu".into(),
+            value2: "CH UW".into(),
+        }]);
+        line.text = "Qu Yuan".into();
+        let document = qwen_document(&line);
+        assert!(document.contains("<phoneme alphabet='cmu' ph='CH UW'>Qu </phoneme>"));
     }
 
     #[test]

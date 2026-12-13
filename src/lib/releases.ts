@@ -13,6 +13,7 @@ export const RELEASES: ReleaseNote[] = [
     highlights: [
       "支持 qwen-audio-3.1-tts-flash / plus：独立 SpeechSynthesizer 端点、workspace Base URL 与新的请求/响应格式。",
       "新增模型选择界面：直接向供应商请求模型列表，失败时回退内置列表。",
+      "新增「读音 / 音素」方块：右键选区插入 CMU/拼音 phoneme，仅 Qwen-Audio-3.1 走 enable_ssml。",
       "试听可以随时中断；播放新音频时自动停止句级、前奏与整轨的旧音频。",
       "合成进度改为按实际台词时长映射到时间轴，不再用粗粒度百分比猜测位置。",
     ],

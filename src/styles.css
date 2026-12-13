@@ -5737,3 +5737,9 @@ select {
   font-size: 7.5px !important;
   line-height: 1.5;
 }
+
+.sp-ssml-chip.is-phoneme {
+  color: var(--ink-soft);
+  border-color: var(--line-strong);
+  background: var(--canvas-deep);
+}

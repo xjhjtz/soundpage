@@ -22,16 +22,18 @@ pub async fn synthesize(
     };
     let body = if audio_v31 {
         let pitch = (1.0 + req.pitch * 0.06).clamp(0.5, 2.0);
+        let language = if req.language == "zh" { "zh" } else { "en" };
         serde_json::json!({
             "model": model,
             "input": {
-                "text": req.text,
+                "text": req.ssml.as_deref().unwrap_or(&req.text),
                 "voice": req.voice,
                 "format": "wav",
                 "sample_rate": 24000,
                 "rate": req.speed.clamp(0.5, 2.0),
                 "pitch": pitch,
-                "language_hints": ["en"]
+                "language_hints": [language],
+                "enable_ssml": req.ssml.is_some()
             }
         })
     } else {

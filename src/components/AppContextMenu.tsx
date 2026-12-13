@@ -5,6 +5,7 @@ import {
   Clipboard,
   Copy,
   Gauge,
+  Languages,
   Repeat,
   Timer,
   X,
@@ -264,6 +265,16 @@ export function AppContextMenu() {
             <Repeat size={13} />
             <span>替换读法</span>
             <kbd>选区</kbd>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!lineSelection}
+            onClick={() => addSsml("phoneme", lineStart, lineEnd)}
+          >
+            <Languages size={13} />
+            <span>读音 / 音素</span>
+            <kbd>Qwen</kbd>
           </button>
         </>
       ) : null}

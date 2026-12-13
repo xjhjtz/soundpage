@@ -11,6 +11,14 @@
 - 请求会发送 `format: wav`、`sample_rate: 24000`、语速、音高和 `language_hints`。
 - 新增 Qwen-Audio-3.1 音色表（Longanhuan / Longanlingxin / Emily / Luna / Ava / Bella / Xunanchuan / Eric / Luca / Brian / David 等）。切换模型会自动收窄音色列表；旧项目里的 Cherry 等旧音色会在合成前自动映射到 Emily/Eric/longanhuan，避免 `InvalidParameter 411`。
 
+## 读音 / 音素
+
+- 在台词上选中单词，右键「读音 / 音素」插入可见小方块。
+- 支持 Qwen 的 CMU 音标和拼音字母表，例如：
+  `<phoneme alphabet="cmu" ph="CH UW Y W EH N">Qu Yuan</phoneme>`
+- 只有 Qwen-Audio-3.1 会发送 `enable_ssml=true` 和真正的 `<phoneme>`；Edge 与其他供应商会保留原文，不会发送可能被拒绝的 SSML。
+- 方块可点击编辑音标体系、音素串，或删除。
+
 ## 模型选择
 
 - 设置里的「从供应商请求模型列表…」会直接请求供应商 `/models` 端点。
@@ -35,4 +43,5 @@
 - **便携版**：`SoundPage_0.4.1_x64-portable.zip`
 
 系统要求：Windows 10 / 11 x64。安装包未做代码签名，SmartScreen 提示时选择「更多信息 → 仍要运行」。
+
 
