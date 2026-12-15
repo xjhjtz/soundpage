@@ -124,6 +124,33 @@ export async function chooseAudioFile(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
+export async function chooseRecordingFile(): Promise<string | null> {
+  if (!isDesktop) return null;
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    title: "选择要转写的录音",
+    filters: [
+      {
+        name: "录音",
+        extensions: ["mp3", "wav", "flac", "ogg", "m4a", "aac", "webm"],
+      },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function chooseExportDirectory(current?: string): Promise<string | null> {
+  if (!isDesktop) return null;
+  const selected = await open({
+    multiple: false,
+    directory: true,
+    title: "选择音频导出位置",
+    defaultPath: current?.trim() || undefined,
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
 export async function importIntroMusic(
   projectId: string,
   sourcePath: string,
@@ -135,9 +162,14 @@ export async function importIntroMusic(
 export async function transcribeRecording(
   providerId: string,
   path: string,
+  model?: string | null,
 ): Promise<TranscriptionResult> {
-  if (!isDesktop) return mockTranscribe();
-  return invoke<TranscriptionResult>("transcribe_recording", { providerId, path });
+  if (!isDesktop) return mockTranscribe(providerId, model);
+  return invoke<TranscriptionResult>("transcribe_recording", {
+    providerId,
+    path,
+    model: model ?? null,
+  });
 }
 
 export function audioUrl(path: string | null | undefined): string {
@@ -175,21 +207,23 @@ export async function listProviderModels(
   providerId: string,
   baseUrl: string,
   apiKey: string,
+  purpose: "tts" | "asr" = "tts",
 ): Promise<ModelList> {
-  if (!isDesktop) return mockListProviderModels(providerId);
+  if (!isDesktop) return mockListProviderModels(providerId, purpose);
   return invoke<ModelList>("list_provider_models", {
     providerId,
     baseUrl,
     apiKey,
+    purpose,
   });
 }
 
 export async function appVersion(): Promise<string> {
-  if (!isDesktop) return "0.4.1";
+  if (!isDesktop) return "0.5.0";
   try {
     return await getVersion();
   } catch {
-    return "0.4.1";
+    return "0.5.0";
   }
 }
 
@@ -220,4 +254,3 @@ export async function openExternalUrl(url: string): Promise<void> {
   }
   await openUrl(url);
 }
-

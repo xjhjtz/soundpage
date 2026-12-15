@@ -1,5 +1,9 @@
 export type Speaker = "male" | "female" | "narrator";
 export type ReadingMode = "dialogue" | "single";
+export type ThemeId = "classic" | "dark" | "light";
+export type ExportFormat = "wav" | "flac" | "mp3";
+export type ExportChannels = "mono" | "stereo";
+export type SettingsSection = "providers" | "appearance" | "about";
 
 export interface LineAudio {
   path: string;
@@ -66,6 +70,22 @@ export interface ProjectSettings {
   normalize: boolean;
   filename: string;
   intro: IntroMusic;
+  export: ExportSettings;
+}
+
+export interface AudioMetadata {
+  title: string;
+  artist: string;
+  album: string;
+  comment: string;
+}
+
+export interface ExportSettings {
+  /** Absolute folder chosen by the user. Empty means the app-managed exports folder. */
+  directory: string;
+  format: ExportFormat;
+  channels: ExportChannels;
+  metadata: AudioMetadata;
 }
 
 export interface RenderRecord {
@@ -78,6 +98,8 @@ export interface RenderRecord {
   lineCount: number;
   providerId: string;
   mode: ReadingMode;
+  format?: ExportFormat;
+  channels?: ExportChannels;
 }
 
 export interface Project {
@@ -107,6 +129,7 @@ export interface ProviderConfig {
 export interface AppSettings {
   providers: ProviderConfig[];
   lastProjectId: string | null;
+  theme: ThemeId;
 }
 
 export interface VoiceOption {
@@ -125,6 +148,7 @@ export interface ProviderInfo {
   supportsAsr: boolean;
   defaultBaseUrl: string;
   models: string[];
+  asrModels: string[];
   femaleVoices: VoiceOption[];
   maleVoices: VoiceOption[];
   note: string;
@@ -161,6 +185,8 @@ export interface ModelList {
   models: string[];
   source: "remote" | "builtin";
   message?: string | null;
+  hiddenCount?: number;
+  purpose?: "tts" | "asr";
 }
 
 export interface GithubContributor {
@@ -226,5 +252,4 @@ export interface ProjectCreateInput {
 }
 
 export type WorkspaceTab = "script" | "timeline" | "notes";
-export type AppView = "workspace" | "library" | "about";
-
+export type AppView = "workspace" | "library" | "settings";

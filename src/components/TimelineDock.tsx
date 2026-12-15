@@ -48,6 +48,8 @@ export function TimelineDock({
   onCancel,
   onOpenOutput,
 }: TimelineDockProps) {
+  const exportFormat = latestRender?.format ?? project.settings.export?.format ?? "wav";
+  const exportChannels = latestRender?.channels ?? project.settings.export?.channels ?? "mono";
   const audioRef = useRef<HTMLAudioElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -205,7 +207,7 @@ export function TimelineDock({
             <strong>{formatClock(displayDuration)}</strong>
             <span>{project.lines.length} 句</span>
             <span>{project.settings.intro.enabled ? "含前奏" : "无前奏"}</span>
-            <span>WAV · 24 kHz</span>
+            <span>{exportFormat.toUpperCase()} · 24 kHz</span>
           </div>
         </div>
 
@@ -374,19 +376,19 @@ export function TimelineDock({
             {formatClockMs(currentTime * 1000)} / {formatClockMs(displayDuration)}
           </span>
           <span className="sp-timeline__format">
-            <FileAudio size={12} /> WAV
+            <FileAudio size={12} /> {exportFormat.toUpperCase()}
           </span>
           {latestRender ? (
             <span className="sp-timeline__size">{formatBytes(latestRender.sizeBytes)}</span>
           ) : (
             <span className="sp-timeline__size">
-              <Volume2 size={12} /> 单声道
+              <Volume2 size={12} /> {exportChannels === "stereo" ? "双声道" : "单声道"}
             </span>
           )}
         </div>
       </div>
 
-      {latestRender ? (
+      {latestRender && src ? (
         <audio
           ref={audioRef}
           src={src}

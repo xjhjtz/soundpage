@@ -3,7 +3,6 @@ import {
   Check,
   CloudOff,
   FolderPlus,
-  Info,
   LibraryBig,
   Plus,
   Settings2,
@@ -14,6 +13,7 @@ import type {
   AppView,
   Project,
   ProviderInfo,
+  SettingsSection,
 } from "../lib/types";
 import { formatDuration, estimateProjectMs } from "../lib/utils";
 import { BrandMark } from "./BrandMark";
@@ -30,8 +30,7 @@ interface SidebarProps {
   onSelectProject: (id: string) => void;
   onLibrary: () => void;
   onNewProject: () => void;
-  onAbout: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings: (section?: SettingsSection) => void;
 }
 
 const accentClass: Record<string, string> = {
@@ -53,7 +52,6 @@ export function Sidebar({
   onSelectProject,
   onLibrary,
   onNewProject,
-  onAbout,
   onOpenSettings,
 }: SidebarProps) {
   const active = projects.find((project) => project.id === activeId);
@@ -91,11 +89,11 @@ export function Sidebar({
           <Plus size={13} className="sp-side-nav__trail" />
         </button>
         <button
-          className={`sp-side-nav ${view === "about" ? "is-active" : ""}`}
-          onClick={onAbout}
+          className={`sp-side-nav ${view === "settings" ? "is-active" : ""}`}
+          onClick={() => onOpenSettings()}
         >
-          <Info size={15} strokeWidth={1.7} />
-          <span>关于与更新</span>
+          <Settings2 size={15} strokeWidth={1.7} />
+          <span>设置</span>
           {updateAvailable ? (
             <span className="sp-side-nav__update-dot" title="有新版本" />
           ) : null}
@@ -148,7 +146,7 @@ export function Sidebar({
       <div className="sp-sidebar__status">
         <div className="sp-sidebar__status-head">
           <span>当前声音</span>
-          <button onClick={onOpenSettings} aria-label="声音设置">
+          <button onClick={() => onOpenSettings("providers")} aria-label="声音设置">
             <SlidersHorizontal size={13} />
           </button>
         </div>
@@ -162,7 +160,7 @@ export function Sidebar({
             </span>
           </span>
         </div>
-        <button className="sp-settings-link" onClick={onOpenSettings}>
+        <button className="sp-settings-link" onClick={() => onOpenSettings("providers")}>
           <Settings2 size={14} strokeWidth={1.7} />
           <span>语音与接口设置</span>
         </button>

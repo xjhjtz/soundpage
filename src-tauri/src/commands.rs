@@ -1,4 +1,6 @@
 use crate::audio::{self, ComposeLine, IntroSpec};
+use crate::export::{self, ExportMeta};
+use crate::model_filter;
 use crate::models::*;
 use crate::providers::{asr, synthesize, SynthRequest};
 use crate::ssml;
@@ -444,30 +446,54 @@ pub async fn list_provider_models(
     provider_id: String,
     base_url: String,
     api_key: String,
+    purpose: Option<String>,
 ) -> Result<ModelList, String> {
+    let purpose = if purpose
+        .as_deref()
+        .map(|value| value.eq_ignore_ascii_case(model_filter::PURPOSE_ASR))
+        .unwrap_or(false)
+    {
+        model_filter::PURPOSE_ASR.to_string()
+    } else {
+        model_filter::PURPOSE_TTS.to_string()
+    };
     let catalog = provider_catalog();
     let info = catalog
         .iter()
         .find(|provider| provider.id == provider_id)
         .ok_or_else(|| format!("未知供应商 {provider_id}"))?;
-    let fallback = || ModelList {
-        provider_id: provider_id.clone(),
-        models: info.models.clone(),
-        source: "builtin".into(),
-        message: None,
+    let fallback = |message: Option<String>| -> ModelList {
+        ModelList {
+            provider_id: provider_id.clone(),
+            models: model_filter::fallback_models(&purpose, &info.models, &info.asr_models),
+            source: "builtin".into(),
+            message,
+            hidden_count: 0,
+            purpose: purpose.clone(),
+        }
     };
     if provider_id == "edge" {
-        return Ok(ModelList {
-            source: "builtin".into(),
-            message: Some("Edge TTS 的模型由客户端固定，不需要远程模型列表。".into()),
-            ..fallback()
-        });
+        return Ok(fallback(Some(
+            "Edge TTS 的模型由客户端固定，不需要远程模型列表。".into(),
+        )));
+    }
+    if provider_id == "deepseek" && purpose != model_filter::PURPOSE_ASR {
+        // DeepSeek's /models only enumerates chat/reasoning models. Its audio
+        // tool endpoint always uses the dedicated built-in `tts` model.
+        return Ok(fallback(Some(
+            "DeepSeek 的 /models 只返回对话模型，已直接使用内置 TTS 模型「tts」。".into(),
+        )));
+    }
+    if purpose == model_filter::PURPOSE_ASR && !info.supports_asr {
+        return Ok(fallback(Some(format!(
+            "{} 暂不支持录音转写，可改用 Qwen、MiMo 或 OpenAI。",
+            info.name
+        ))));
     }
     if api_key.trim().is_empty() {
-        return Ok(ModelList {
-            message: Some("尚未配置 API Key，暂用内置模型列表。".into()),
-            ..fallback()
-        });
+        return Ok(fallback(Some(
+            "尚未配置 API Key，暂用内置模型列表。".into(),
+        )));
     }
     let base = if base_url.trim().is_empty() {
         info.default_base_url.clone()
@@ -485,60 +511,46 @@ pub async fn list_provider_models(
     let response = match response {
         Ok(response) => response,
         Err(error) => {
-            return Ok(ModelList {
-                message: Some(format!("无法连接供应商模型列表：{error}")),
-                ..fallback()
-            });
+            return Ok(fallback(Some(format!(
+                "无法连接供应商模型列表：{error}"
+            ))));
         }
     };
     let status = response.status();
     let value: serde_json::Value = match response.json().await {
         Ok(value) => value,
         Err(error) => {
-            return Ok(ModelList {
-                message: Some(format!("模型列表返回无法解析：{error}")),
-                ..fallback()
-            });
+            return Ok(fallback(Some(format!(
+                "模型列表返回无法解析：{error}"
+            ))));
         }
     };
     if !status.is_success() {
-        return Ok(ModelList {
-            message: Some(format!(
-                "供应商模型列表返回 {status}：{}",
-                brief_json(&value)
-            )),
-            ..fallback()
-        });
+        return Ok(fallback(Some(format!(
+            "供应商模型列表返回 {status}：{}",
+            brief_json(&value)
+        ))));
     }
-    let mut models: Vec<String> = Vec::new();
-    if let Some(rows) = value.get("data").and_then(|v| v.as_array()) {
-        for row in rows {
-            if let Some(id) = row.get("id").and_then(|v| v.as_str()) {
-                if !id.trim().is_empty() && !models.iter().any(|item| item == id) {
-                    models.push(id.to_string());
-                }
-            }
-        }
+    let (all_ids, rows) = collect_remote_models(&value);
+    if all_ids.is_empty() {
+        return Ok(fallback(Some(
+            "供应商没有返回可用模型，已回退内置列表。".into(),
+        )));
     }
+    let total = all_ids.len();
+    let models = model_filter::filter_models(&provider_id, &purpose, &all_ids, &rows);
+    let hidden_count = total - models.len();
     if models.is_empty() {
-        if let Some(rows) = value.get("models").and_then(|v| v.as_array()) {
-            for row in rows {
-                let id = row
-                    .as_str()
-                    .or_else(|| row.get("id").and_then(|v| v.as_str()))
-                    .or_else(|| row.get("name").and_then(|v| v.as_str()));
-                if let Some(id) = id.filter(|id| !id.trim().is_empty()) {
-                    if !models.iter().any(|item| item == id) {
-                        models.push(id.to_string());
-                    }
-                }
-            }
-        }
-    }
-    if models.is_empty() {
+        let message = if purpose == model_filter::PURPOSE_ASR {
+            format!(
+                "供应商实时返回的 {total} 个模型里没有可识别的语音识别模型，已改用内置转写模型。"
+            )
+        } else {
+            format!("供应商实时返回的 {total} 个模型里没有 TTS 模型，已改用内置 TTS 模型。")
+        };
         return Ok(ModelList {
-            message: Some("供应商没有返回可用模型，已回退内置列表。".into()),
-            ..fallback()
+            hidden_count,
+            ..fallback(Some(message))
         });
     }
     Ok(ModelList {
@@ -546,7 +558,50 @@ pub async fn list_provider_models(
         models,
         source: "remote".into(),
         message: None,
+        hidden_count,
+        purpose,
     })
+}
+
+/// Accept both the standard `{ data: [{ id, ... }] }` shape and the
+/// `{ models: ["id", ...] }` shape used by some OpenAI-compatible gateways.
+fn collect_remote_models(value: &serde_json::Value) -> (Vec<String>, Vec<serde_json::Value>) {
+    let mut ids: Vec<String> = Vec::new();
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    if let Some(list) = value.get("data").and_then(|v| v.as_array()) {
+        for row in list {
+            if let Some(id) = row.get("id").and_then(|v| v.as_str()) {
+                push_remote_model(&mut ids, &mut rows, id, row);
+            }
+        }
+    }
+    if ids.is_empty() {
+        if let Some(list) = value.get("models").and_then(|v| v.as_array()) {
+            for row in list {
+                let id = row
+                    .as_str()
+                    .or_else(|| row.get("id").and_then(|v| v.as_str()))
+                    .or_else(|| row.get("name").and_then(|v| v.as_str()));
+                if let Some(id) = id {
+                    push_remote_model(&mut ids, &mut rows, id, row);
+                }
+            }
+        }
+    }
+    (ids, rows)
+}
+
+fn push_remote_model(
+    ids: &mut Vec<String>,
+    rows: &mut Vec<serde_json::Value>,
+    id: &str,
+    row: &serde_json::Value,
+) {
+    let id = id.trim();
+    if !id.is_empty() && !ids.iter().any(|item| item == id) {
+        ids.push(id.to_string());
+        rows.push(row.clone());
+    }
 }
 
 fn brief_json(value: &serde_json::Value) -> String {
@@ -762,6 +817,9 @@ async fn render_project_inner(
         project.settings.normalize,
     );
 
+    let export_settings = project.settings.export.clone();
+    let format = export_settings.format;
+    let channels = export_settings.channels;
     let _ = app.emit(
         "render-progress",
         RenderProgress {
@@ -769,29 +827,52 @@ async fn render_project_inner(
             current: total,
             total,
             percent: 94.0,
-            message: "正在写入整轨 WAV".into(),
+            message: format!("正在写入整轨 {}", format.extension().to_uppercase()),
             line_id: None,
             preview_path: None,
         },
     );
 
-    let exports_dir = state.exports_dir(&project.id)?;
-    let output_path = unique_output_path(&exports_dir, &project.settings.filename, total);
+    let export_dir = resolve_export_dir(state, project)?;
+    let output_path =
+        unique_output_path(&export_dir, &project.settings.filename, format.extension());
     let write_target = output_path.clone();
     let write_samples = mixed.clone();
-    tokio::task::spawn_blocking(move || audio::write_wav(&write_target, &write_samples))
-        .await
-        .map_err(|e| e.to_string())??;
+    let metadata = &export_settings.metadata;
+    let title = if metadata.title.trim().is_empty() {
+        project.title.trim().to_string()
+    } else {
+        metadata.title.trim().to_string()
+    };
+    let artist = if metadata.artist.trim().is_empty() {
+        "SoundPage".to_string()
+    } else {
+        metadata.artist.trim().to_string()
+    };
+    let album = metadata.album.trim().to_string();
+    let comment = metadata.comment.trim().to_string();
+    tokio::task::spawn_blocking(move || {
+        let meta = ExportMeta {
+            title: &title,
+            artist: &artist,
+            album: &album,
+            comment: &comment,
+        };
+        export::write_audio_export(&write_target, &write_samples, format, channels, &meta)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     let size_bytes = std::fs::metadata(&output_path)
         .map(|m| m.len())
         .map_err(|e| format!("输出文件不可读：{e}"))?;
 
+    let fallback_name = format!("listening.{}", format.extension());
     let record = RenderRecord {
         id: new_id("render"),
         filename: output_path
             .file_name()
             .and_then(|s| s.to_str())
-            .unwrap_or("listening.wav")
+            .unwrap_or(&fallback_name)
             .to_string(),
         path: output_path.to_string_lossy().to_string(),
         duration_ms: audio::duration_ms(&mixed),
@@ -800,6 +881,8 @@ async fn render_project_inner(
         line_count: total,
         provider_id: project.settings.provider_id.clone(),
         mode: project.settings.mode.clone(),
+        format,
+        channels,
     };
     project.renders.insert(0, record.clone());
     project.renders.truncate(12);
@@ -825,8 +908,26 @@ async fn render_project_inner(
     })
 }
 
-fn unique_output_path(dir: &Path, filename: &str, _line_count: usize) -> PathBuf {
-    std::fs::create_dir_all(dir).ok();
+fn resolve_export_dir(state: &AppState, project: &Project) -> Result<PathBuf, String> {
+    let configured = project.settings.export.directory.trim();
+    if configured.is_empty() {
+        let dir = state.exports_dir(&project.id)?;
+        std::fs::create_dir_all(&dir).map_err(|e| format!("无法创建导出目录：{e}"))?;
+        return Ok(dir);
+    }
+    let dir = PathBuf::from(configured);
+    if !dir.is_absolute() {
+        return Err("导出位置需要是绝对路径，请在「声音与成品」里重新选择文件夹".into());
+    }
+    if dir.exists() && !dir.is_dir() {
+        return Err("导出位置不是文件夹，请重新选择".into());
+    }
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("无法创建导出目录 {}：{e}", dir.display()))?;
+    Ok(dir)
+}
+
+fn unique_output_path(dir: &Path, filename: &str, extension: &str) -> PathBuf {
     let base = slug(filename);
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let mut index = 0;
@@ -836,7 +937,7 @@ fn unique_output_path(dir: &Path, filename: &str, _line_count: usize) -> PathBuf
         } else {
             format!("-{index}")
         };
-        let path = dir.join(format!("{base}-{stamp}{suffix}.wav"));
+        let path = dir.join(format!("{base}-{stamp}{suffix}.{extension}"));
         if !path.exists() {
             return path;
         }
@@ -910,13 +1011,15 @@ pub async fn transcribe_recording(
     state: State<'_, AppState>,
     provider_id: String,
     path: String,
+    model: Option<String>,
 ) -> Result<TranscriptionResult, String> {
-    let config = state.provider_config(&provider_id)?;
+    let mut config = state.provider_config(&provider_id)?;
+    if let Some(model) = model.filter(|value| !value.trim().is_empty()) {
+        config.asr_model = model.trim().to_string();
+    }
     if config.api_key.trim().is_empty() {
         return Err("录音转写需要先配置 API Key".into());
     }
     let text = asr::transcribe(&state.client, &provider_id, &config, &path).await?;
     Ok(TranscriptionResult { text, provider_id })
 }
-
-

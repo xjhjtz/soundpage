@@ -8,6 +8,7 @@ import {
   KeyRound,
   Music2,
   Play,
+  RotateCcw,
   Settings2,
   SlidersHorizontal,
   Upload,
@@ -15,21 +16,48 @@ import {
   UserRound,
 } from "lucide-react";
 import type {
+  AudioMetadata,
   AppSettings,
+  ExportChannels,
+  ExportFormat,
+  ExportSettings,
   IntroMusic,
   Project,
   ProjectSettings,
   ProviderInfo,
 } from "../lib/types";
+import { chooseExportDirectory, isDesktop } from "../lib/api";
 import { cn, formatBytes, formatDuration, voicesForModel } from "../lib/utils";
 import { Waveform } from "./Waveform";
-import { Button, Field, IconButton, Segmented, Select, Slider, Toggle } from "./ui";
+import { Button, Field, IconButton, Segmented, Select, Slider, Toggle, useToast } from "./ui";
 
 const musicPresets: Array<{ id: string; name: string; detail: string; duration: number }> = [
   { id: "dawn", name: "晨光序曲", detail: "钢琴 · 舒展", duration: 8000 },
   { id: "drift", name: "纸页微风", detail: "氛围 · 轻盈", duration: 7000 },
   { id: "hush", name: "静场提示", detail: "钟声 · 克制", duration: 4500 },
 ];
+
+const defaultExportSettings: ExportSettings = {
+  directory: "",
+  format: "wav",
+  channels: "mono",
+  metadata: { title: "", artist: "", album: "", comment: "" },
+};
+
+const formatSummary: Record<ExportFormat, { detail: string; hint: string }> = {
+  wav: {
+    detail: "无损 PCM 16-bit",
+    hint: "无损、通用，适合继续剪辑或导入其他软件。24 kHz / 16-bit PCM。",
+  },
+  flac: {
+    detail: "无损压缩",
+    hint: "无损压缩，体积约为 WAV 的一半；24 kHz / 16-bit FLAC。",
+  },
+  mp3: {
+    detail: "128 kbps",
+    hint: "有损压缩，分发最方便；24 kHz / 16-bit 输入，128 kbps CBR。",
+  },
+};
 
 interface InspectorProps {
   project: Project;
@@ -157,6 +185,32 @@ export function Inspector({
   };
 
   const latestRender = project.renders[0];
+  const { showToast } = useToast();
+  const exportSettings = project.settings.export ?? defaultExportSettings;
+  const metadata = exportSettings.metadata ?? defaultExportSettings.metadata;
+  const formatInfo = formatSummary[exportSettings.format] ?? formatSummary.wav;
+
+  const updateExport = (patch: Partial<ExportSettings>) => {
+    onUpdateSettings({ export: { ...exportSettings, ...patch } });
+  };
+
+  const updateMetadata = (patch: Partial<AudioMetadata>) => {
+    updateExport({ metadata: { ...metadata, ...patch } });
+  };
+
+  const pickExportDirectory = async () => {
+    try {
+      const chosen = await chooseExportDirectory(exportSettings.directory);
+      if (chosen) {
+        updateExport({ directory: chosen });
+        showToast("导出位置已更新，生成整轨时会直接写入这个文件夹。", "success");
+      } else if (!isDesktop) {
+        showToast("浏览器预览无法选择文件夹，请在桌面端使用。", "default");
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  };
 
   return (
     <aside className="sp-inspector">
@@ -168,7 +222,7 @@ export function Inspector({
           </div>
           <IconButton
             icon={Settings2}
-            label="打开全局接口设置"
+            label="打开设置"
             onClick={onOpenGlobalSettings}
           />
         </div>
@@ -217,7 +271,7 @@ export function Inspector({
             </div>
             <IconButton
               icon={Settings2}
-              label={`配置 ${provider.name}`}
+              label={`打开设置 · 配置 ${provider.name}`}
               size="sm"
               onClick={onOpenGlobalSettings}
             />
@@ -615,13 +669,133 @@ export function Inspector({
                 }
                 spellCheck={false}
               />
-              <span>.wav</span>
+              <span>.{exportSettings.format}</span>
             </div>
           </Field>
+
+          <div className="sp-export-block">
+            <span className="sp-export-block__label">音频格式</span>
+            <Segmented
+              value={exportSettings.format}
+              ariaLabel="导出格式"
+              fullWidth
+              options={[
+                { value: "wav", label: "WAV" },
+                { value: "flac", label: "FLAC" },
+                { value: "mp3", label: "MP3" },
+              ]}
+              onChange={(format) => updateExport({ format: format as ExportFormat })}
+            />
+            <p className="sp-export-hint">{formatInfo.hint}</p>
+          </div>
+
+          <div className="sp-export-block">
+            <span className="sp-export-block__label">声道</span>
+            <Segmented
+              value={exportSettings.channels}
+              ariaLabel="导出声道"
+              fullWidth
+              options={[
+                { value: "mono", label: "单声道" },
+                { value: "stereo", label: "双声道" },
+              ]}
+              onChange={(channels) => updateExport({ channels: channels as ExportChannels })}
+            />
+            <p className="sp-export-hint">
+              {exportSettings.channels === "stereo"
+                ? "左右声道写入相同内容（由单声道整轨展开），适合要求双声道的播放设备。"
+                : "单声道 24 kHz，适合听力播放、剪辑与继续加工。"}
+            </p>
+          </div>
+
+          <div className="sp-export-location">
+            <div className="sp-export-location__head">
+              <span className="sp-export-block__label">导出位置</span>
+              {exportSettings.directory ? (
+                <button
+                  type="button"
+                  className="sp-text-link"
+                  onClick={() => updateExport({ directory: "" })}
+                >
+                  <RotateCcw size={11} /> 恢复默认
+                </button>
+              ) : (
+                <span className="sp-export-location__auto">应用默认位置</span>
+              )}
+            </div>
+            <div className="sp-export-location__row">
+              <input
+                className="sp-input"
+                readOnly
+                value={exportSettings.directory || "由声页管理的默认导出文件夹"}
+                title={exportSettings.directory || "由声页管理的默认导出文件夹"}
+                aria-label="导出文件夹"
+              />
+              <Button size="sm" variant="secondary" icon={FolderOpen} onClick={() => void pickExportDirectory()}>
+                选择…
+              </Button>
+            </div>
+            <p className="sp-export-hint">
+              {exportSettings.directory
+                ? "成品会直接写入这个文件夹；同名文件会自动追加时间与序号。"
+                : "保存在本机应用数据目录的 exports/<项目 ID>/ 下；选择其他文件夹可以让成品直接进入你的资料库。"}
+            </p>
+          </div>
+
+          <div className="sp-export-block sp-export-meta">
+            <span className="sp-export-block__label">
+              元信息 <em>写入音频文件标签</em>
+            </span>
+            <div className="sp-two-col">
+              <Field label="标题">
+                <input
+                  className="sp-input"
+                  value={metadata.title}
+                  placeholder={project.title}
+                  onChange={(event) => updateMetadata({ title: event.target.value })}
+                  spellCheck={false}
+                />
+              </Field>
+              <Field label="艺术家">
+                <input
+                  className="sp-input"
+                  value={metadata.artist}
+                  placeholder="SoundPage"
+                  onChange={(event) => updateMetadata({ artist: event.target.value })}
+                  spellCheck={false}
+                />
+              </Field>
+              <Field label="专辑">
+                <input
+                  className="sp-input"
+                  value={metadata.album}
+                  placeholder="可选"
+                  onChange={(event) => updateMetadata({ album: event.target.value })}
+                  spellCheck={false}
+                />
+              </Field>
+              <Field label="注释">
+                <input
+                  className="sp-input"
+                  value={metadata.comment}
+                  placeholder="可选"
+                  onChange={(event) => updateMetadata({ comment: event.target.value })}
+                  spellCheck={false}
+                />
+              </Field>
+            </div>
+            <p className="sp-export-hint">
+              WAV 写入 RIFF INFO，FLAC 写入 Vorbis Comment，MP3 写入 ID3v2.4。留空时标题取项目标题、艺术家取 SoundPage。
+            </p>
+          </div>
+
           <div className="sp-format-row">
-            <span><strong>WAV</strong> 无损</span>
+            <span><strong>{exportSettings.format.toUpperCase()}</strong> {formatInfo.detail}</span>
             <span><strong>24</strong> kHz</span>
-            <span><strong>MONO</strong> 单声道</span>
+            <span>
+              <strong>{exportSettings.channels === "mono" ? "MONO" : "STEREO"}</strong>{" "}
+              {exportSettings.channels === "mono" ? "单声道" : "双声道"}
+            </span>
           </div>
           <Toggle
             checked={project.settings.normalize}
@@ -638,7 +812,7 @@ export function Inspector({
             disabled={rendering || project.lines.every((line) => !line.text.trim())}
             onClick={onRender}
           >
-            {rendering ? "正在生成整轨" : "生成整轨 WAV"}
+            {rendering ? "正在生成整轨" : `生成整轨 ${exportSettings.format.toUpperCase()}`}
           </Button>
 
           {latestRender ? (
@@ -651,6 +825,10 @@ export function Inspector({
               <div className="sp-latest-render__meta">
                 <span>{formatBytes(latestRender.sizeBytes)}</span>
                 <span>{latestRender.lineCount} 句</span>
+                <span>
+                  {(latestRender.format ?? "wav").toUpperCase()} ·{" "}
+                  {latestRender.channels === "stereo" ? "双声道" : "单声道"}
+                </span>
                 <button type="button" onClick={() => onOpenOutput(latestRender.path)}>
                   <FolderOpen size={12} /> 打开位置
                 </button>
@@ -659,7 +837,7 @@ export function Inspector({
           ) : (
             <div className="sp-latest-render is-empty">
               <SlidersHorizontal size={14} />
-              <span>生成后的整轨会保存在本机项目目录。</span>
+              <span>生成后的整轨会保存在上方选择的导出位置。</span>
             </div>
           )}
         </Section>
@@ -672,6 +850,3 @@ export function Inspector({
     </aside>
   );
 }
-
-
-

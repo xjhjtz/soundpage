@@ -25,8 +25,8 @@
 
 | 文件 | 适用场景 |
 | --- | --- |
-| [SoundPage_0.4.1_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.1_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
-| [SoundPage_0.4.1_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.4.1_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
+| [SoundPage_0.5.0_x64-setup.exe](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.5.0_x64-setup.exe) | **推荐**。安装到系统，创建开始菜单入口，包含 WebView2 引导。 |
+| [SoundPage_0.5.0_x64-portable.zip](https://github.com/xjhjtz/soundpage/releases/latest/download/SoundPage_0.5.0_x64-portable.zip) | 便携版。解压后运行 `soundpage.exe`，不写注册表。 |
 
 - 系统：Windows 10 / 11 x64；需要 WebView2 Runtime（Win11 通常已内置）。
 - 当前安装包未做代码签名，Windows SmartScreen 可能出现提示；选择「更多信息 → 仍要运行」。
@@ -41,8 +41,11 @@
 - **听力前音乐**：三首原创程序化片头（晨光序曲 / 纸页微风 / 静场提示），也可导入本地 MP3 / WAV / FLAC / OGG / M4A。
 - **多项目管理**：项目库、新建、行内重命名、复制、删除、最近编辑、自动保存；每个项目保存自己的脚本、声音设置与导出记录。
 - **逐句缓存**：文本、供应商、模型、音色、语速、音调共同决定缓存键；改一句只重合成一句。
-- **整轨导出**：按句合成 → 解码为 24 kHz 单声道 → 铺入停顿与前奏 → 峰值归一 → 16-bit WAV。
-- **录音转写**：Qwen、MiMo、OpenAI 支持从录音转写英文句子，直接追加到当前脚本。
+- **三套主题**：经典（原始纸页与朱砂）/ 浅色 / 深色；后两套采用 Apple 式材质、层次与克制动效，切换带视图过渡，尊重系统「减少动态效果」。
+- **统一的设置页**：默认模型（TTS / ASR 供应商、密钥、模型）、主题设置、关于与更新都收在同一个「设置」页面里。
+- **只显示 TTS 模型**：模型列表会识别供应商返回的模型类型，自动隐藏对话、向量、视觉等非 TTS 模型；DeepSeek 这类只返回对话模型的供应商自动回退内置 TTS 模型。
+- **录音转写（ASR）上线**：选择录音 → 单独挑选 Qwen / MiMo / OpenAI 的 ASR 供应商与模型 → 校对转写文本 → 追加到末尾、插入当前句后或替换全部台词。
+- **多格式导出**：按句合成 → 解码为 24 kHz → 铺入停顿与前奏 → 峰值归一 → WAV（16-bit PCM）/ FLAC（无损压缩）/ MP3（128 kbps）；可切换单声道 / 双声道，可指定任意本机导出文件夹，并写入标题、艺术家、专辑与注释元信息。
 - **视觉 AI 导入台词**：内置结构化 Prompt。把 Prompt 和教材听力图片一起发给任何支持图片的 AI，再把它返回的 JSON 粘贴/拖回应用，即可预览、替换或追加台词。
 - **旁白声部**：独立的 `narrator` 音色，专门处理 “Unit 1 Section A Activity 1b”、“Section B. Listen to each sentence…” 这类考试指令与画外音。
 - **逐句供应商**：每一句都可以单独换供应商、模型和音色，也可以回退到项目默认；不满意时可强制重新生成该句。
@@ -54,6 +57,22 @@
 - **试听互斥与中断**：句级、前奏、整轨共用停止总线；播放新音频自动暂停旧音频，顶栏可随时停止。
 - **OTA 与关于页**：从 GitHub Releases 检查更新、下载安装器；关于页展示版本更新内容与贡献者。
 - **7 个语音入口**：Microsoft Edge TTS、小米 MiMo、DeepSeek、MiniMax、通义 Qwen TTS/ASR、智谱 GLM-TTS、任意 OpenAI 兼容网关。
+
+## 设置页：默认模型、主题与关于
+
+侧栏的 **设置** 现在是独立页面，顶栏的设置按钮也会跳到同一处。页面分成三个分区：
+
+- **默认模型**：TTS / ASR 供应商、API Key、Base URL 与默认模型；TTS 与 ASR 都支持「从供应商请求模型列表」。
+- **主题设置**：经典（原始纸页与朱砂）/ 浅色 / 深色。浅色与深色采用 Apple 式的中性色阶、圆角材质、半透明侧栏与克制的暖色强调；切换使用 View Transition 从点击位置圆形揭示，路径与选中态使用弹簧动效，开启「减少动态效果」后自动退化为淡入。主题写入本机设置，并在启动第一帧就应用。
+- **关于与更新**：版本记录、贡献墙、GitHub 链接与 OTA 在线更新。
+
+| 设置 · 默认模型（经典） | 设置 · 主题设置（经典） |
+| --- | --- |
+| ![设置 · 默认模型](docs/screenshots/settings.png) | ![设置 · 主题设置](docs/screenshots/theme.png) |
+
+| 浅色工作台与时间轴 | 深色工作台与时间轴 |
+| --- | --- |
+| ![浅色工作台](docs/screenshots/workspace-light.png) | ![深色工作台](docs/screenshots/workspace-dark.png) |
 
 ## 从听力图片导入台词
 
@@ -102,13 +121,39 @@ POST https://{WorkspaceId}.{region}.maas.aliyuncs.com/api/v1/services/audio/tts/
 
 ![模型选择](docs/screenshots/model-picker.png)
 
+### 只显示可用的 TTS 模型
+
+聚合网关常在同一个 `/models` 里返回几百个对话、视觉、向量与语音模型。v0.5 起，TTS 模型列表会先看供应商返回的结构化能力字段（`type`、`task`、`capabilities`、`modalities` 等），字段缺失时再按模型 ID 识别：
+
+- 含 `tts`、`text-to-speech`、`speech-synth`、`cosyvoice` 等标记 → 识别为 TTS，显示在 TTS 模型选择器中；
+- 含 `asr`、`whisper`、`transcribe`、`sensevoice` 等标记 → 识别为 ASR，只显示在 ASR 模型选择器中；
+- `realtime`、`voice-clone`、`voice-design` 等当前同步适配器无法驱动的模型 → 隐藏；
+- 其余模型不显示，选择器会标注「已隐藏 N 个非 TTS 模型」。
+
+如果供应商实时返回的列表里没有任何 TTS 模型，会自动回退内置 TTS 列表。DeepSeek 的 `/models` 只返回对话模型，因此会直接使用内置的 TTS 模型 `tts`；Edge 的模型由客户端固定为 `edge`。
+
+ASR 模型选择器使用同一套能力识别，只保留识别模型（如 `qwen3-asr-flash`、`mimo-v2.5-asr`、`whisper-1`、`gpt-4o-transcribe`），并在识别不到时回退各供应商的内置 ASR 模型列表。
+
 ## 试听互斥
 
 句级试听、前奏和整轨播放共享停止总线。播放任意新音频时，其他音频会自动暂停；正在播放的句子按钮变成暂停图标，顶栏会出现「停止试听」。
 
+## 录音转写（ASR）
+
+台词工具栏的 **录音转写** 会打开一个完整的转写对话框，而不是立即把结果塞进脚本：
+
+1. 选择一段本机录音：MP3 / WAV / FLAC / OGG / M4A / AAC / WebM。
+2. 单独选择 ASR 供应商（Qwen / MiMo / OpenAI）和模型；也可以从供应商实时请求 ASR 模型列表。ASR 选择与当前项目的 TTS 供应商互不影响。
+3. 点击「开始转写」，识别完成后可以在文本框里校对、修改文字与标点。
+4. 选择写入位置：**追加到末尾**、**插入到当前句后**，或**替换全部台词**；确认后按英文句末标点与换行切分成句写入脚本，男女声在对话模式下自动交替。
+
+转写请求由本机直接发往供应商，模型名通过 `model` 参数传入；失败时对话框内会直接显示供应商返回的错误原文。
+
+![录音转写](docs/screenshots/transcribe.png)
+
 ## 关于与 OTA
 
-侧栏 **关于与更新** 展示当前版本更新内容、贡献者、开源链接，并从 GitHub Releases 检查更新。发现新版本后可下载 Windows 安装器并启动更新；项目和密钥不会被覆盖。
+**设置 → 关于与更新** 展示当前版本更新内容、贡献者、开源链接，并从 GitHub Releases 检查更新。发现新版本后可下载 Windows 安装器并启动更新；项目和密钥不会被覆盖。
 
 OTA 从 v0.3.0 开始生效；v0.2.0 及更早版本需要手动下载一次新版。
 
@@ -116,9 +161,17 @@ OTA 从 v0.3.0 开始生效；v0.2.0 及更早版本需要手动下载一次新�
 
 ## 工程截图
 
-| 项目库 | 声音与接口 |
+| 导出：格式 / 声道 / 位置 / 元信息 | 录音转写（深色） |
 | --- | --- |
-| ![library](docs/screenshots/library.png) | ![settings](docs/screenshots/settings.png) |
+| ![导出设置](docs/screenshots/export.png) | ![录音转写 · 深色](docs/screenshots/transcribe-dark.png) |
+
+| 设置 · 默认模型（浅色） | 设置 · 默认模型（深色） |
+| --- | --- |
+| ![设置 · 浅色](docs/screenshots/settings-light.png) | ![设置 · 深色](docs/screenshots/settings-dark.png) |
+
+| 项目库（深色） | 主题设置（经典） |
+| --- | --- |
+| ![library · 深色](docs/screenshots/library-dark.png) | ![主题设置](docs/screenshots/theme.png) |
 
 | 逐句停顿 | 合成进度 |
 | --- | --- |
@@ -128,8 +181,9 @@ OTA 从 v0.3.0 开始生效；v0.2.0 及更早版本需要手动下载一次新�
 
 - **桌面壳**：Tauri 2.13（Rust）
 - **界面**：React 19 + TypeScript + Vite 8
-- **动效**：Motion / Framer Motion + 本机 Amicro 组件（`FadeUp`、`Stagger`、`CountUp`、`TextReveal`）
-- **音频**：Symphonia（MP3 / WAV / FLAC / OGG / M4A 解码）+ Hound（WAV 写入）
+- **动效**：Motion / Framer Motion 的弹簧与布局动效 + View Transitions API + 本机 Amicro 组件（`FadeUp`、`Stagger`、`CountUp`、`TextReveal`）
+- **主题**：经典 / 浅色 / 深色三套语义 token；RGB 通道 token 让所有透明叠色随主题变化，`data-theme` 同时用于页面与主题预览卡
+- **音频**：Symphonia（MP3 / WAV / FLAC / OGG / M4A 解码）+ Hound（WAV 写入）+ flacenc（FLAC 编码）+ LAME / mp3lame-encoder（MP3 编码）+ id3（ID3v2.4 标签）
 - **网络**：Reqwest + SChannel（Windows 原生 TLS，避免 C 工具链依赖）+ Tokio Tungstenite（Edge TTS WebSocket）
 - **存储**：本地 JSON 工程 + 本地逐句 WAV 缓存，不依赖云数据库
 
@@ -200,7 +254,7 @@ pnpm tauri:dev
 | 智谱 GLM-TTS | `https://open.bigmodel.cn` | `glm-tts` | `POST /api/paas/v4/audio/speech`。 |
 | OpenAI 兼容 | `https://api.openai.com/v1` | `gpt-4o-mini-tts` | 标准 `/v1/audio/speech`，可填任意兼容网关。 |
 
-**ASR 支持**：Qwen、MiMo、OpenAI。录音转写会优先使用当前供应商；未配置密钥或供应商不支持时，界面会提示切换。
+**ASR 支持**：Qwen、MiMo、OpenAI（默认 `qwen3-asr-flash` / `mimo-v2.5-asr` / `whisper-1`，可在设置里修改，也可以在转写对话框里单独挑选）。录音转写与 TTS 供应商互不影响；未配置密钥时会提示到「设置 → 默认模型」填写。
 
 ### 密钥存储
 
@@ -213,7 +267,12 @@ pnpm tauri:dev
 3. Symphonia 解码后混合为单声道，线性重采样到 **24 kHz**，写为逐句 WAV 缓存。
 4. 生成或读取片头音乐，按音量、淡入、淡出与时长裁切。
 5. 按脚本顺序拼接句子与句间静音，忽略最后一句的 `pauseAfterMs`，使用项目级 `tailMs` 收尾。
-6. 可选峰值归一（约 -1 dBFS），输出 **16-bit / 24 kHz / mono WAV**。
+6. 可选峰值归一（约 -1 dBFS），按导出设置写出最终整轨：
+   - 格式：**WAV**（16-bit PCM）/ **FLAC**（16-bit 无损压缩）/ **MP3**（24 kHz、128 kbps CBR）；
+   - 声道：**单声道**，或**双声道**（左右声道写入同一份混音，即 dual-mono）；
+   - 位置：默认写入应用数据目录的 `exports/<项目 ID>/`，也可以选择任意本机文件夹；
+   - 元信息：标题（留空取项目标题）、艺术家（留空取 `SoundPage`）、专辑、注释，以及自动写入的编码软件信息。
+     WAV 写入 RIFF `LIST / INFO`，FLAC 写入 `VORBIS_COMMENT` 块，MP3 写入 ID3v2.4 标签。
 
 内置片头由 Rust 程序化生成（加法合成 + 延迟混响），无版权音频素材。
 
@@ -225,10 +284,11 @@ pnpm tauri:dev
   projects\<project-id>.json
   projects\<project-id>\assets\...
   cache\lines\<hash>.wav
-  exports\<project-id>\<filename>-<timestamp>.wav
+  exports\<project-id>\<filename>-<timestamp>.<wav|flac|mp3>
+  ↓ 也可以选择任意外部文件夹作为该项目的导出位置
 ```
 
-删除项目会同时删除它的资产目录与导出目录。
+删除项目会同时删除它的资产目录与默认导出目录；手动选到其他文件夹的成品不会删除，需要自己清理。
 
 ## 目录结构
 
@@ -236,16 +296,23 @@ pnpm tauri:dev
 soundpage/
   src/
     App.tsx                 应用状态、自动保存、渲染编排
-    components/             工作台、项目库、设置、时间线
+    components/
+      SettingsPage.tsx      设置页：默认模型 / 主题设置 / 关于与更新
+      TranscribeDialog.tsx  录音转写流程
+      ModelPickerDialog.tsx TTS / ASR 模型选择器
+      ...                   工作台、项目库、时间线、对话框
     amicro/                 本机 Amicro 组件副本
     lib/api.ts              Tauri 命令桥 / 浏览器 mock
     lib/mock.ts             设计预览数据
+    lib/theme.ts            主题定义、首帧恢复与 View Transition
     styles.css              设计 token 与全部界面样式
   src-tauri/src/
     providers/edge.rs       Edge TTS 原生 WebSocket + 新版 token
     providers/*            其余供应商适配器
     providers/asr.rs        Qwen / MiMo / OpenAI 录音转写
-    audio.rs                解码、重采样、合成、WAV 写出
+    audio.rs                解码、重采样、合成、逐句缓存写出
+    export.rs               WAV / FLAC / MP3 编码、声道展开与元信息
+    model_filter.rs         模型能力识别与 TTS / ASR 过滤
     commands.rs             逐句合成、整轨渲染、进度事件
     storage.rs              本地工程与设置持久化
   scripts/                  低完整性工作区下的 dev/build/run 辅助
@@ -262,7 +329,9 @@ soundpage/
 
 ## 已知限制
 
-- 当前只导出 WAV，不内置 MP3 / M4A 编码器；如需压缩可在导出后交给 ffmpeg。
+- MP3 使用 24 kHz / 128 kbps CBR；FLAC 为 16-bit 无损；不内置 M4A / AAC 编码器。双声道为左右相同内容的 dual-mono，不做左右声道分离或声像处理。
+- 模型过滤优先参考供应商返回的能力字段与模型名中的 TTS / ASR 关键词；如果供应商使用了完全不含语义的自定义模型名且没有能力字段，可能会被隐藏，此时可在设置里手动输入模型 ID。
+- WAV / FLAC / MP3 的内嵌元信息为文本字段（标题、艺术家、专辑、注释），不包含封面图片。FLAC 与 MP3 在应用内试听依赖 WebView2 自带解码能力。
 - Edge TTS 使用的是非官方在线朗读接口；微软调整 endpoint 或 token 版本时可能短时失效，接口实现集中在 `providers/edge.rs`。
 - MiniMax、Qwen、GLM、MiMo、DeepSeek 的接口格式按 2026-12 文档实现，供应商更新后可在设置中修改 Base URL 与模型，必要时调整对应适配器。
 - 录音转写是辅助导入流程，句间切分基于英文标点；导入后请人工校对。
@@ -279,6 +348,5 @@ soundpage/
 - 本项目代码：MIT。
 - Amicro 组件遵循其 MIT 许可；仅保留本项目实际使用的 `FadeUp`、`Stagger`、`CountUp`、`TextReveal`。
 - Outfit 字体许可 SIL Open Font License。
-
-
-
+- `flacenc`（Apache-2.0）用于 FLAC 编码，`id3`（MIT）用于 MP3 标签。
+- `mp3lame-encoder` / LAME（LGPL-3.0）用于 MP3 编码；再分发二进制时请遵守 LGPL 的相应义务。

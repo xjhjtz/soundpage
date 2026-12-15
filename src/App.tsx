@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   appVersion,
   bootstrap,
@@ -27,16 +28,18 @@ import type {
   ProjectCreateInput,
   ProviderInfo,
   RenderProgress,
+  SettingsSection,
   SynthesisResult,
+  ThemeId,
   UpdateInfo,
 } from "./lib/types";
 import { formatDuration } from "./lib/utils";
+import { applyTheme, transitionTheme } from "./lib/theme";
 import { BrandMark } from "./components/BrandMark";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace } from "./components/Workspace";
 import { ProjectLibrary } from "./components/ProjectLibrary";
-import { AboutView } from "./components/AboutView";
-import { SettingsDialog } from "./components/SettingsDialog";
+import { SettingsPage } from "./components/SettingsPage";
 import { ConfirmDialog, NewProjectDialog } from "./components/NewProjectDialog";
 import { AppContextMenu } from "./components/AppContextMenu";
 import { Button, useToast } from "./components/ui";
@@ -50,19 +53,23 @@ function errorMessage(error: unknown): string {
 function App() {
   const { showToast } = useToast();
   const [projects, setProjects] = useState<Project[]>([]);
-  const [settings, setSettings] = useState<AppSettings>({ providers: [], lastProjectId: null });
+  const [settings, setSettings] = useState<AppSettings>({
+    providers: [],
+    lastProjectId: null,
+    theme: "classic",
+  });
   const [catalog, setCatalog] = useState<ProviderInfo[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [view, setView] = useState<AppView>("workspace");
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("providers");
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
-  const [currentVersion, setCurrentVersion] = useState("0.4.1");
+  const [currentVersion, setCurrentVersion] = useState("0.5.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -127,6 +134,7 @@ function App() {
 
   const applyBootstrap = useCallback((data: BootstrapData, openProject = true) => {
     setProjects(data.projects);
+    applyTheme(data.settings.theme ?? "classic");
     setSettings(data.settings);
     setCatalog(data.catalog);
     const last =
@@ -227,9 +235,10 @@ function App() {
     setView("library");
   };
 
-  const openAbout = async () => {
+  const openSettings = async (section?: SettingsSection) => {
     await flushSave();
-    setView("about");
+    if (section) setSettingsSection(section);
+    setView("settings");
   };
 
   const handleDownloadUpdate = async () => {
@@ -298,11 +307,29 @@ function App() {
     try {
       const saved = await saveSettings(next);
       setSettings(saved);
-      showToast("接口设置已保存。", "success");
+      showToast("默认模型设置已保存。", "success");
     } catch (error) {
       showToast(errorMessage(error), "error");
       throw error;
     }
+  };
+
+  const handleThemeChange = (theme: ThemeId, origin?: { x: number; y: number }) => {
+    if (theme === settings.theme) return;
+    const next: AppSettings = { ...settings, theme };
+    transitionTheme(() => {
+      flushSync(() => setSettings(next));
+      applyTheme(theme);
+    }, origin);
+    void saveSettings(next)
+      .then((saved) => {
+        setSettings((current) =>
+          current.theme === saved.theme ? { ...current, theme: saved.theme } : current,
+        );
+      })
+      .catch((error) => {
+        showToast(`主题未能保存：${errorMessage(error)}`, "error");
+      });
   };
 
   const handleRender = async () => {
@@ -318,8 +345,8 @@ function App() {
           ?.apiKey.trim(),
       );
     if (!providerConfigured) {
-      setSettingsOpen(true);
       showToast("先配置当前供应商的 API Key。", "error");
+      void openSettings("providers");
       return;
     }
     await flushSave(activeProject);
@@ -499,22 +526,27 @@ function App() {
         onSelectProject={(id) => void selectProject(id)}
         onLibrary={() => void openLibrary()}
         onNewProject={() => setNewProjectOpen(true)}
-        onAbout={() => void openAbout()}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={(section) => void openSettings(section)}
       />
 
       <main className="sp-main">
         <AnimatePresence mode="wait">
-          {view === "about" ? (
+          {view === "settings" ? (
             <motion.div
-              key="about"
+              key="settings"
               className="sp-main__view"
-              initial={{ opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -5 }}
-              transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
             >
-              <AboutView
+              <SettingsPage
+                settings={settings}
+                catalog={catalog}
+                section={settingsSection}
+                onSectionChange={setSettingsSection}
+                onSave={handleSaveSettings}
+                onThemeChange={handleThemeChange}
                 currentVersion={currentVersion}
                 updateInfo={updateInfo}
                 checkingUpdate={checkingUpdate}
@@ -542,7 +574,7 @@ function App() {
                 rendering={rendering}
                 onProjectChange={changeProject}
                 onBackToLibrary={() => void openLibrary()}
-                onOpenGlobalSettings={() => setSettingsOpen(true)}
+                onOpenGlobalSettings={() => void openSettings("providers")}
                 onRender={() => void handleRender()}
                 onCancelRender={() => void handleCancelRender()}
                 onOpenOutput={handleOpenOutput}
@@ -574,14 +606,6 @@ function App() {
         </AnimatePresence>
       </main>
 
-      <SettingsDialog
-        open={settingsOpen}
-        settings={settings}
-        catalog={catalog}
-        onClose={() => setSettingsOpen(false)}
-        onSave={handleSaveSettings}
-      />
-
       <NewProjectDialog
         open={newProjectOpen}
         catalog={catalog}
@@ -593,7 +617,7 @@ function App() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={`删除《${deleteTarget?.title ?? ""}》？`}
-        description="项目脚本、缓存音频与已导出的整轨都会从本机删除，无法撤销。"
+        description="项目脚本、缓存音频与默认导出目录里的整轨会从本机删除，无法撤销；手动选到其他文件夹的成品不会被删除。"
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void handleDelete()}
       />

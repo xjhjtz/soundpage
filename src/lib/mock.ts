@@ -37,6 +37,7 @@ export const mockCatalog: ProviderInfo[] = [
     supportsAsr: false,
     defaultBaseUrl: "",
     models: ["edge"],
+    asrModels: [],
     femaleVoices: [
       voice("en-GB-SoniaNeural", "Sonia · 英式", "female", "en-GB"),
       voice("en-GB-LibbyNeural", "Libby · 英式", "female", "en-GB"),
@@ -62,6 +63,7 @@ export const mockCatalog: ProviderInfo[] = [
     supportsAsr: true,
     defaultBaseUrl: "https://api.xiaomimimo.com/v1",
     models: ["mimo-v2.5-tts"],
+    asrModels: ["mimo-v2.5-asr"],
     femaleVoices: [
       voice("Mia", "Mia · 英文女声", "female", "en-US"),
       voice("Chloe", "Chloe · 英文女声", "female", "en-US"),
@@ -83,6 +85,7 @@ export const mockCatalog: ProviderInfo[] = [
     supportsAsr: false,
     defaultBaseUrl: "https://api.deepseek.com",
     models: ["tts"],
+    asrModels: [],
     femaleVoices: [voice("stella", "Stella · 默认女声", "female", "multi")],
     maleVoices: [voice("tide", "Tide · 暗潮男声", "male", "multi")],
     note: "接口：POST /v1/tools/tts。英文由服务端自动识别，不可调节语速。",
@@ -96,6 +99,7 @@ export const mockCatalog: ProviderInfo[] = [
     supportsAsr: false,
     defaultBaseUrl: "https://api.minimax.cn",
     models: ["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-02-hd"],
+    asrModels: [],
     femaleVoices: [
       voice("English_Graceful_Lady", "Graceful Lady · 英文", "female", "en-US"),
       voice("English_radiant_girl", "Radiant Girl · 英文", "female", "en-US"),
@@ -122,6 +126,7 @@ export const mockCatalog: ProviderInfo[] = [
       "qwen3-tts-flash",
       "qwen-tts",
     ],
+    asrModels: ["qwen3-asr-flash"],
     femaleVoices: [
       voice("longanhuan_v3.1", "龙安欢 · qwen-audio 3.1", "female", "multi"),
       voice("longanlingxin_v3.1", "龙安灵心 · qwen-audio 3.1", "female", "multi"),
@@ -154,6 +159,7 @@ export const mockCatalog: ProviderInfo[] = [
     supportsAsr: false,
     defaultBaseUrl: "https://open.bigmodel.cn",
     models: ["glm-tts"],
+    asrModels: [],
     femaleVoices: [
       voice("tongtong", "彤彤 · 默认", "female", "zh-CN"),
       voice("female", "female · 通用女声", "female", "zh-CN"),
@@ -175,6 +181,7 @@ export const mockCatalog: ProviderInfo[] = [
     supportsAsr: true,
     defaultBaseUrl: "https://api.openai.com/v1",
     models: ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"],
+    asrModels: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
     femaleVoices: [
       voice("coral", "Coral · 女声", "female", "multi"),
       voice("nova", "Nova · 女声", "female", "en-US"),
@@ -243,6 +250,13 @@ const defaults: ProviderConfig[] = [
 
 const lineId = (n: number) => `ln_seed_${n}`;
 
+const defaultExport = (): Project["settings"]["export"] => ({
+  directory: "",
+  format: "wav",
+  channels: "mono",
+  metadata: { title: "", artist: "", album: "", comment: "" },
+});
+
 const baseSettings = (): Project["settings"] => ({
   mode: "dialogue",
   providerId: "edge",
@@ -269,6 +283,7 @@ const baseSettings = (): Project["settings"] => ({
     fadeOutMs: 2200,
     durationMs: 8000,
   },
+  export: defaultExport(),
 });
 
 function lines(items: Array<[SpeakerAlias, string, number]>, offset = 0) {
@@ -423,6 +438,14 @@ function readState(): { projects: Project[]; settings: AppSettings } {
                 project.settings.voices.single ||
                 project.settings.voices.female,
             },
+            export: {
+              ...defaultExport(),
+              ...(project.settings.export ?? {}),
+              metadata: {
+                ...defaultExport().metadata,
+                ...(project.settings.export?.metadata ?? {}),
+              },
+            },
           },
           lines: project.lines.map((line) => ({
             providerId: null,
@@ -431,6 +454,7 @@ function readState(): { projects: Project[]; settings: AppSettings } {
             ...line,
           })),
         }));
+        parsed.settings = { ...parsed.settings, theme: parsed.settings?.theme ?? "classic" };
         return parsed;
       }
     }
@@ -438,7 +462,11 @@ function readState(): { projects: Project[]; settings: AppSettings } {
     // Ignore malformed preview state.
   }
   const projects = seedProjects();
-  const settings: AppSettings = { providers: defaults, lastProjectId: projects[0].id };
+  const settings: AppSettings = {
+    providers: defaults,
+    lastProjectId: projects[0].id,
+    theme: "classic",
+  };
   writeState(projects, settings);
   return { projects, settings };
 }
@@ -577,14 +605,36 @@ export async function mockAutoTrimLine(
   };
 }
 
-export async function mockListProviderModels(providerId: string): Promise<ModelList> {
+export async function mockListProviderModels(
+  providerId: string,
+  purpose: "tts" | "asr" = "tts",
+): Promise<ModelList> {
   const provider = mockCatalog.find((item) => item.id === providerId);
   await wait(320);
+  if (providerId === "deepseek" && purpose === "tts") {
+    return {
+      providerId,
+      models: provider?.models ?? ["tts"],
+      source: "builtin",
+      purpose,
+      hiddenCount: 0,
+      message: "DeepSeek 的 /models 只返回对话模型，已直接使用内置 TTS 模型「tts」。",
+    };
+  }
+  const models =
+    purpose === "asr"
+      ? (provider?.asrModels ?? [])
+      : (provider?.models ?? []);
   return {
     providerId,
-    models: provider?.models ?? [],
+    models,
     source: "builtin",
-    message: "浏览器设计预览使用内置模型列表；桌面端会直接向供应商请求。",
+    purpose,
+    hiddenCount: 0,
+    message:
+      purpose === "asr" && !provider?.supportsAsr
+        ? "该供应商暂不支持录音转写，可改用 Qwen、MiMo 或 OpenAI。"
+        : "浏览器设计预览使用内置模型列表；桌面端会直接向供应商请求并筛掉非 TTS 模型。",
   };
 }
 
@@ -631,7 +681,7 @@ export async function mockRenderProject(project: Project): Promise<RenderResult>
       current: total,
       total,
       percent: 96,
-      message: "正在写入整轨 WAV",
+      message: `正在写入整轨 ${(project.settings.export?.format ?? "wav").toUpperCase()}`,
     }),
   );
   await wait(450);
@@ -643,18 +693,24 @@ export async function mockRenderProject(project: Project): Promise<RenderResult>
       0,
     ) +
     project.settings.tailMs;
+  const exportSettings = project.settings.export ?? defaultExport();
+  const format = exportSettings.format ?? "wav";
+  const channels = exportSettings.channels ?? "mono";
+  const bytesPerSecond = format === "wav" ? 48000 : format === "flac" ? 26000 : 16000;
   const record = {
     id: `render_${Date.now()}`,
     filename: `${project.settings.filename || "listening"}-${new Date()
       .toISOString()
-      .slice(0, 10)}.wav`,
+      .slice(0, 10)}.${format}`,
     path: "",
     durationMs,
-    sizeBytes: Math.round((durationMs / 1000) * 48000),
+    sizeBytes: Math.round((durationMs / 1000) * bytesPerSecond * (channels === "stereo" ? 2 : 1)),
     createdAt: new Date().toISOString(),
     lineCount: total,
     providerId: project.settings.providerId,
     mode: project.settings.mode,
+    format,
+    channels,
   };
   listeners.forEach((listener) =>
     listener({
@@ -691,21 +747,24 @@ export async function mockImportMusic(path: string): Promise<ImportedMusic> {
   };
 }
 
-export async function mockTranscribe(): Promise<TranscriptionResult> {
+export async function mockTranscribe(
+  providerId = "qwen",
+  _model?: string | null,
+): Promise<TranscriptionResult> {
   await wait(1500);
   return {
     text: "I'd like to join the badminton club. Is there still a place available?",
-    providerId: "qwen",
+    providerId,
   };
 }
 
 export async function mockCheckForUpdate(): Promise<UpdateInfo> {
   await wait(700);
   return {
-    currentVersion: "0.4.1",
-    latestVersion: "0.4.1",
+    currentVersion: "0.5.0",
+    latestVersion: "0.5.0",
     hasUpdate: false,
-    releaseName: "声页 SoundPage v0.4.1",
+    releaseName: "声页 SoundPage v0.5.0",
     notes: "当前为浏览器设计预览，更新检查在桌面端从 GitHub Releases 读取。",
     releaseUrl: "https://github.com/xjhjtz/soundpage/releases/latest",
     publishedAt: new Date().toISOString(),
@@ -716,7 +775,3 @@ export async function mockCheckForUpdate(): Promise<UpdateInfo> {
 export async function mockDownloadUpdate(): Promise<string> {
   throw new Error("浏览器预览无法下载安装器，请使用桌面端。");
 }
-
-
-
-

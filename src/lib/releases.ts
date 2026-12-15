@@ -7,6 +7,18 @@ export interface ReleaseNote {
 
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "0.5.0",
+    date: "2026-12-16",
+    title: "三套主题、TTS 模型识别、录音转写与多格式导出",
+    highlights: [
+      "新增设置页：默认模型、主题设置与关于更新收在同一个页面，顶栏与侧栏的入口同步指向它。",
+      "新增经典 / 浅色 / 深色三套主题：浅色与深色采用 Apple 式材质、层级与克制强调色，切换带 View Transition 与弹簧动效。",
+      "模型选择会识别并只显示 TTS 或 ASR 模型；DeepSeek 这类不返回 TTS 模型的供应商自动使用内置 TTS 模型。",
+      "录音转写正式上线：可选 ASR 供应商与模型，先校对识别结果，再追加到末尾、插入当前句后或替换全部台词。",
+      "导出支持 WAV / FLAC / MP3、单声道 / 双声道、自定义导出文件夹，并写入标题、艺术家、专辑与注释元信息。",
+    ],
+  },
+  {
     version: "0.4.1",
     date: "2026-12-13",
     title: "Qwen-Audio-3.1、实时模型选择与试听中断",

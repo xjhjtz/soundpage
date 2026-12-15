@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { audioUrl, chooseAudioFile, previewBuiltinMusic, transcribeRecording } from "../lib/api";
+import { audioUrl, chooseAudioFile, previewBuiltinMusic } from "../lib/api";
 import type {
   AppSettings,
   IntroMusic,
@@ -46,6 +46,7 @@ import {
 } from "./ImportScriptDialog";
 import { LineVoiceDialog } from "./LineVoiceDialog";
 import { LineTrimDialog } from "./LineTrimDialog";
+import { TranscribeDialog } from "./TranscribeDialog";
 import { Button, IconButton, useToast } from "./ui";
 
 interface WorkspaceProps {
@@ -94,7 +95,7 @@ export function Workspace({
   const [activeLineId, setActiveLineId] = useState<string | null>(project.lines[0]?.id ?? null);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
+  const [transcribeOpen, setTranscribeOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [lineVoiceId, setLineVoiceId] = useState<string | null>(null);
   const [trimLineId, setTrimLineId] = useState<string | null>(null);
@@ -111,6 +112,7 @@ export function Workspace({
     setImportOpen(false);
     setLineVoiceId(null);
     setTrimLineId(null);
+    setTranscribeOpen(false);
   }, [project.id]);
 
   const commitRename = () => {
@@ -385,50 +387,40 @@ export function Workspace({
     }
   };
 
-  const transcribe = async () => {
-    const provider = catalog.find((item) => item.id === project.settings.providerId);
-    if (!provider?.supportsAsr) {
-      showToast("当前供应商不支持录音转写，请切换到 Qwen、MiMo 或 OpenAI。", "error");
+  const applyTranscription = (
+    sentences: string[],
+    destination: "append" | "after" | "replace",
+  ) => {
+    const generated: ScriptLine[] = sentences.map((text, index) => ({
+      id: newLineId(),
+      speaker: project.settings.mode === "single" || index % 2 === 0 ? "female" : "male",
+      text,
+      pauseAfterMs: project.settings.defaultPauseMs,
+      audio: null,
+      providerId: null,
+      model: null,
+      voice: null,
+    }));
+    let lines: ScriptLine[];
+    if (destination === "replace") {
+      lines = generated;
+    } else if (destination === "append") {
+      const existingHasContent = project.lines.some((line) => line.text.trim());
+      lines = [...(existingHasContent ? project.lines : []), ...generated];
+    } else if (destination === "after") {
+      lines = [...project.lines];
+      const index = activeLineId
+        ? project.lines.findIndex((line) => line.id === activeLineId)
+        : -1;
+      lines.splice(Math.max(0, index) + 1, 0, ...generated);
+    } else {
       return;
     }
-    const path = await chooseAudioFile();
-    if (!path) {
-      if (!("__TAURI_INTERNALS__" in window)) {
-        showToast("录音转写需要在桌面端使用。", "default");
-      }
-      return;
-    }
-    setTranscribing(true);
-    try {
-      const result = await transcribeRecording(project.settings.providerId, path);
-      const sentences = result.text
-        .split(/(?<=[.!?])\s+/)
-        .map((text) => text.trim())
-        .filter(Boolean);
-      if (!sentences.length) {
-        showToast("录音里没有识别到英文内容。", "error");
-        return;
-      }
-      const startIndex = Math.max(
-        0,
-        project.lines.findIndex((line) => line.id === activeLineId),
-      );
-      const generated: ScriptLine[] = sentences.map((text, index) => ({
-        id: newLineId(),
-        speaker: project.settings.mode === "single" || index % 2 === 0 ? "female" : "male",
-        text,
-        pauseAfterMs: project.settings.defaultPauseMs,
-        audio: null,
-      }));
-      const lines = [...project.lines];
-      lines.splice(startIndex + 1, 0, ...generated);
-      onProjectChange({ ...project, lines });
-      showToast(`已从录音转写 ${sentences.length} 句。`, "success");
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : String(error), "error");
-    } finally {
-      setTranscribing(false);
-    }
+    onProjectChange({ ...project, lines });
+    setActiveLineId(generated[0]?.id ?? null);
+    const destinationLabel =
+      destination === "replace" ? "替换当前台词" : destination === "after" ? "插入到当前句后" : "追加到末尾";
+    showToast(`已从录音转写 ${sentences.length} 句，${destinationLabel}。`, "success");
   };
 
   const importLines = (parsed: ParsedScriptImport, options: ImportApplyOptions) => {
@@ -507,7 +499,7 @@ export function Workspace({
               </>
             )}
           </span>
-          <IconButton icon={Settings2} label="语音与接口设置" onClick={onOpenGlobalSettings} />
+          <IconButton icon={Settings2} label="打开设置" onClick={onOpenGlobalSettings} />
           {rendering ? (
             <div className="sp-topbar__rendering">
               <span>
@@ -539,7 +531,11 @@ export function Workspace({
                 icon={AudioLines}
                 onClick={onRender}
                 disabled={!providerConfigured}
-                title={providerConfigured ? "生成整轨 WAV" : "请先配置供应商"}
+                title={
+                  providerConfigured
+                    ? `生成整轨 ${(project.settings.export?.format ?? "wav").toUpperCase()}`
+                    : "请先配置供应商"
+                }
               >
                 生成整轨
               </Button>
@@ -648,14 +644,9 @@ export function Workspace({
                   variant="ghost"
                   size="sm"
                   icon={Mic}
-                  loading={transcribing}
-                  onClick={transcribe}
-                  disabled={!provider?.supportsAsr || rendering}
-                  title={
-                    provider?.supportsAsr
-                      ? "从录音转写英语台词"
-                      : "当前供应商不支持转写，请切换到 Qwen、MiMo 或 OpenAI"
-                  }
+                  onClick={() => setTranscribeOpen(true)}
+                  disabled={rendering}
+                  title="打开录音转写：可单独选择 Qwen / MiMo / OpenAI 的 ASR 模型"
                 >
                   录音转写
                 </Button>
@@ -743,6 +734,17 @@ export function Workspace({
             updateLine(lineVoiceId, { ...patch, audio: null });
             showToast("本句声音设置已更新，可重新生成本句。", "success");
           }}
+        />
+
+        <TranscribeDialog
+          open={transcribeOpen}
+          project={project}
+          settings={settings}
+          catalog={catalog}
+          activeLineId={activeLineId}
+          onClose={() => setTranscribeOpen(false)}
+          onApply={applyTranscription}
+          onOpenSettings={onOpenGlobalSettings}
         />
 
         <LineTrimDialog

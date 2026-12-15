@@ -18,6 +18,82 @@ pub enum ReadingMode {
     Single,
 }
 
+/// Visual themes. `Classic` is the original paper-and-cinnabar palette.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Classic,
+    Dark,
+    Light,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportFormat {
+    #[default]
+    Wav,
+    Flac,
+    Mp3,
+}
+
+impl ExportFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Wav => "wav",
+            Self::Flac => "flac",
+            Self::Mp3 => "mp3",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ExportChannels {
+    #[default]
+    Mono,
+    Stereo,
+}
+
+impl ExportChannels {
+    pub fn count(self) -> usize {
+        match self {
+            Self::Mono => 1,
+            Self::Stereo => 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AudioMetadata {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub comment: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ExportSettings {
+    /// Empty means the app-managed exports directory.
+    pub directory: String,
+    pub format: ExportFormat,
+    pub channels: ExportChannels,
+    pub metadata: AudioMetadata,
+}
+
+impl Default for ExportSettings {
+    fn default() -> Self {
+        Self {
+            directory: String::new(),
+            format: ExportFormat::Wav,
+            channels: ExportChannels::Mono,
+            metadata: AudioMetadata::default(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct LineAudio {
@@ -133,6 +209,8 @@ pub struct ProjectSettings {
     pub normalize: bool,
     pub filename: String,
     pub intro: IntroMusic,
+    #[serde(default)]
+    pub export: ExportSettings,
 }
 
 impl Default for ProjectSettings {
@@ -154,6 +232,7 @@ impl Default for ProjectSettings {
             normalize: true,
             filename: "listening".into(),
             intro: IntroMusic::default(),
+            export: ExportSettings::default(),
         }
     }
 }
@@ -170,6 +249,10 @@ pub struct RenderRecord {
     pub line_count: usize,
     pub provider_id: String,
     pub mode: ReadingMode,
+    #[serde(default)]
+    pub format: ExportFormat,
+    #[serde(default)]
+    pub channels: ExportChannels,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -224,6 +307,8 @@ pub struct ProviderConfig {
 pub struct AppSettings {
     pub providers: Vec<ProviderConfig>,
     pub last_project_id: Option<String>,
+    #[serde(default)]
+    pub theme: Theme,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -243,6 +328,12 @@ pub struct ModelList {
     /// "remote" when returned by the provider, "builtin" when it fell back.
     pub source: String,
     pub message: Option<String>,
+    /// How many provider-returned models were hidden by the capability filter.
+    #[serde(default)]
+    pub hidden_count: usize,
+    /// "tts" or "asr" — which kind of model this list is for.
+    #[serde(default)]
+    pub purpose: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -256,6 +347,9 @@ pub struct ProviderInfo {
     pub supports_asr: bool,
     pub default_base_url: String,
     pub models: Vec<String>,
+    /// Built-in speech-recognition models, used when the provider list is unavailable.
+    #[serde(default)]
+    pub asr_models: Vec<String>,
     pub female_voices: Vec<VoiceOption>,
     pub male_voices: Vec<VoiceOption>,
     pub note: String,
@@ -590,6 +684,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             supports_asr: false,
             default_base_url: String::new(),
             models: vec!["edge".into()],
+            asr_models: vec![],
             female_voices: vec![
                 voice("en-GB-SoniaNeural", "Sonia · 英式", "female", "en-GB"),
                 voice("en-GB-LibbyNeural", "Libby · 英式", "female", "en-GB"),
@@ -635,6 +730,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             supports_asr: true,
             default_base_url: "https://api.xiaomimimo.com/v1".into(),
             models: vec!["mimo-v2.5-tts".into()],
+            asr_models: vec!["mimo-v2.5-asr".into()],
             female_voices: vec![
                 voice("Mia", "Mia · 英文女声", "female", "en-US"),
                 voice("Chloe", "Chloe · 英文女声", "female", "en-US"),
@@ -657,6 +753,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             supports_asr: false,
             default_base_url: "https://api.deepseek.com".into(),
             models: vec!["tts".into()],
+            asr_models: vec![],
             female_voices: vec![voice("stella", "Stella · 默认女声", "female", "multi")],
             male_voices: vec![voice("tide", "Tide · 暗潮男声", "male", "multi")],
             note: "接口：POST /v1/tools/tts。英文由服务端自动识别，不可调节语速。".into(),
@@ -675,6 +772,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
                 "speech-2.6-hd".into(),
                 "speech-02-hd".into(),
             ],
+            asr_models: vec![],
             female_voices: vec![
                 voice(
                     "English_Graceful_Lady",
@@ -721,6 +819,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
                 "qwen3-tts-flash".into(),
                 "qwen-tts".into(),
             ],
+            asr_models: vec!["qwen3-asr-flash".into()],
             female_voices: vec![
                 voice("longanhuan_v3.1", "龙安欢 · qwen-audio 3.1", "female", "multi"),
                 voice("longanlingxin_v3.1", "龙安灵心 · qwen-audio 3.1", "female", "multi"),
@@ -753,6 +852,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             supports_asr: false,
             default_base_url: "https://open.bigmodel.cn".into(),
             models: vec!["glm-tts".into()],
+            asr_models: vec![],
             female_voices: vec![
                 voice("tongtong", "彤彤 · 默认", "female", "zh-CN"),
                 voice("female", "female · 通用女声", "female", "zh-CN"),
@@ -774,6 +874,11 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             supports_asr: true,
             default_base_url: "https://api.openai.com/v1".into(),
             models: vec!["gpt-4o-mini-tts".into(), "tts-1".into(), "tts-1-hd".into()],
+            asr_models: vec![
+                "whisper-1".into(),
+                "gpt-4o-mini-transcribe".into(),
+                "gpt-4o-transcribe".into(),
+            ],
             female_voices: vec![
                 voice("coral", "Coral · 女声", "female", "multi"),
                 voice("nova", "Nova · 女声", "female", "en-US"),
@@ -834,5 +939,3 @@ pub fn default_provider_configs() -> Vec<ProviderConfig> {
         })
         .collect()
 }
-
-

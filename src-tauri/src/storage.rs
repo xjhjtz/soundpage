@@ -54,6 +54,7 @@ impl AppState {
             let settings = AppSettings {
                 providers: default_provider_configs(),
                 last_project_id: None,
+                theme: Theme::default(),
             };
             write_json(&self.root.join("settings.json"), &settings)?;
         }
@@ -248,6 +249,7 @@ impl AppState {
             serde_json::from_str(&raw).unwrap_or_else(|_| AppSettings {
                 providers: default_provider_configs(),
                 last_project_id: None,
+                theme: Theme::default(),
             });
         // Keep the provider list complete when new integrations are added.
         for default in default_provider_configs() {

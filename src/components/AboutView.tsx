@@ -19,6 +19,8 @@ import { BrandMark } from "./BrandMark";
 import { Button, useToast } from "./ui";
 
 interface AboutViewProps {
+  /** Render inside the settings page without its own scrolling canvas. */
+  embedded?: boolean;
   currentVersion: string;
   updateInfo: UpdateInfo | null;
   checkingUpdate: boolean;
@@ -45,6 +47,7 @@ function trimNotes(notes: string) {
 }
 
 export function AboutView({
+  embedded = false,
   currentVersion,
   updateInfo,
   checkingUpdate,
@@ -89,7 +92,7 @@ export function AboutView({
   };
 
   return (
-    <div className="sp-about">
+    <div className={embedded ? "sp-about is-embedded" : "sp-about"}>
       <header className="sp-about__hero">
         <div className="sp-about__brand">
           <BrandMark size={72} />
@@ -230,11 +233,11 @@ export function AboutView({
             </div>
             <div>
               <dt>音频</dt>
-              <dd>Rust · 24 kHz mono WAV</dd>
+              <dd>Rust · WAV / FLAC / MP3</dd>
             </div>
             <div>
-              <dt>存储</dt>
-              <dd>本机 JSON + 逐句缓存</dd>
+              <dt>动效</dt>
+              <dd>Motion 弹簧与 View Transition</dd>
             </div>
           </dl>
           <div className="sp-about__links">
