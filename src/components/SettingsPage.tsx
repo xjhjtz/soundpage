@@ -532,7 +532,7 @@ export function SettingsPage({
                     <span className="sp-settings-pane__kicker">APPEARANCE</span>
                     <h2>主题设置</h2>
                     <p>
-                      经典保留现在的纸页与朱砂；浅色与深色采用 Apple 式材质、层级与克制的强调色。
+                    经典保留现在的纸页与朱砂；浅色与深色采用清透磨砂材质、柔和层级与克制的强调色。
                       切换即时生效，并跟随这台电脑记住选择。
                     </p>
                   </div>
