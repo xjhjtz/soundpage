@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowRight,
   AudioLines,
   Check,
   ChevronRight,
@@ -12,12 +13,14 @@ import {
   RotateCcw,
   Server,
   ShieldCheck,
-  Sparkles,
+  Type,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { THEMES } from "../lib/theme";
+import { formatTextLocally } from "../lib/textFormat";
 import type {
   AppSettings,
+  FormattingSettings,
   ProviderConfig,
   ProviderInfo,
   SettingsSection,
@@ -27,7 +30,7 @@ import type {
 import { cn } from "../lib/utils";
 import { AboutView } from "./AboutView";
 import { ModelPickerDialog, type ModelPurpose } from "./ModelPickerDialog";
-import { Button, Field } from "./ui";
+import { Button, Field, Select, Toggle } from "./ui";
 
 interface SettingsPageProps {
   settings: AppSettings;
@@ -48,38 +51,36 @@ interface SettingsPageProps {
 const SECTIONS: Array<{
   id: SettingsSection;
   label: string;
-  english: string;
   description: string;
   icon: typeof AudioLines;
 }> = [
-  {
-    id: "providers",
-    label: "默认模型",
-    english: "MODELS",
-    description: "TTS / ASR 供应商、模型与密钥",
-    icon: AudioLines,
-  },
-  {
-    id: "appearance",
-    label: "主题设置",
-    english: "APPEARANCE",
-    description: "经典 / 浅色 / 深色外观",
-    icon: Palette,
-  },
-  {
-    id: "about",
-    label: "关于与更新",
-    english: "ABOUT",
-    description: "版本、更新与贡献者",
-    icon: Info,
-  },
+  { id: "providers", label: "默认模型", description: "供应商、密钥与模型", icon: AudioLines },
+  { id: "formatting", label: "输入整理", description: "大小写、标点与 AI 兜底", icon: Type },
+  { id: "appearance", label: "外观主题", description: "经典、浅色与深色", icon: Palette },
+  { id: "about", label: "关于与更新", description: "版本与 GitHub", icon: Info },
 ];
 
+const AI_PROVIDERS: Array<{ id: string; label: string; model: string }> = [
+  { id: "deepseek", label: "DeepSeek", model: "deepseek-chat" },
+  { id: "qwen", label: "通义 Qwen", model: "qwen-plus" },
+  { id: "openai", label: "OpenAI 兼容接口", model: "gpt-4o-mini" },
+  { id: "glm", label: "智谱 GLM", model: "glm-4-flash" },
+];
+
+const DEFAULT_FORMATTING: FormattingSettings = {
+  enabled: false,
+  aiFallback: true,
+  aiProviderId: "deepseek",
+  aiModel: "deepseek-chat",
+};
+
+const LOCAL_EXAMPLE = formatTextLocally("i am astudent").text;
+
 const paneMotion = {
-  initial: { opacity: 0, y: 10 },
+  initial: { opacity: 0, y: 8 },
   animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -6 },
-  transition: { type: "spring" as const, stiffness: 420, damping: 38, mass: 0.8 },
+  exit: { opacity: 0, y: -5 },
+  transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] as const },
 };
 
 export function SettingsPage({
@@ -98,6 +99,9 @@ export function SettingsPage({
   onDownloadUpdate,
 }: SettingsPageProps) {
   const [draft, setDraft] = useState<ProviderConfig[]>(settings.providers);
+  const [formatting, setFormatting] = useState<FormattingSettings>(
+    settings.formatting ?? DEFAULT_FORMATTING,
+  );
   const [selectedId, setSelectedId] = useState(settings.providers[0]?.id ?? "edge");
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -107,6 +111,10 @@ export function SettingsPage({
   useEffect(() => {
     setDraft(settings.providers);
   }, [settings.providers]);
+
+  useEffect(() => {
+    setFormatting(settings.formatting ?? DEFAULT_FORMATTING);
+  }, [settings.formatting]);
 
   useEffect(() => {
     if (settings.providers.some((provider) => provider.id === selectedId)) return;
@@ -125,9 +133,21 @@ export function SettingsPage({
       enabled: true,
     } satisfies ProviderConfig);
 
-  const dirty = useMemo(
+  const providersDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(settings.providers),
     [draft, settings.providers],
+  );
+  const formattingDirty = useMemo(
+    () =>
+      JSON.stringify(formatting) !==
+      JSON.stringify(settings.formatting ?? DEFAULT_FORMATTING),
+    [formatting, settings.formatting],
+  );
+  const dirty = providersDirty || formattingDirty;
+
+  const aiProvider = catalog.find((item) => item.id === formatting.aiProviderId);
+  const aiProviderConfig = settings.providers.find(
+    (item) => item.id === formatting.aiProviderId,
   );
 
   const updateProvider = (patch: Partial<ProviderConfig>) => {
@@ -141,18 +161,29 @@ export function SettingsPage({
     setSaved(false);
   };
 
+  const updateFormatting = (patch: Partial<FormattingSettings>) => {
+    setFormatting((current) => ({ ...current, ...patch }));
+    setSaved(false);
+  };
+
   const configuredCount = draft.filter(
     (provider) => provider.id === "edge" || provider.apiKey.trim(),
   ).length;
 
+  const resetDrafts = () => {
+    setDraft(settings.providers);
+    setFormatting(settings.formatting ?? DEFAULT_FORMATTING);
+    setSaved(false);
+  };
+
   const save = async () => {
     setSaving(true);
     try {
-      await onSave({ ...settings, providers: draft });
+      await onSave({ ...settings, providers: draft, formatting });
       setSaved(true);
       window.setTimeout(() => setSaved(false), 2200);
     } catch {
-      // The app layer already reports the failure via toast.
+      // App reports the failure through a toast.
     } finally {
       setSaving(false);
     }
@@ -168,17 +199,44 @@ export function SettingsPage({
     onThemeChange(theme, origin);
   };
 
+  const saveFooter = (
+    <footer className={cn("sp-settings__footer", section === "providers" && "sp-providers-footer")}>
+      <span>
+        {dirty ? (
+          <>
+            <i className="sp-dot is-off" /> 有未保存的改动
+          </>
+        ) : (
+          "设置保存在本机"
+        )}
+      </span>
+      <div>
+        <Button variant="ghost" onClick={resetDrafts} disabled={!dirty || saving}>
+          放弃改动
+        </Button>
+        <Button
+          variant="primary"
+          icon={saved ? Check : undefined}
+          loading={saving}
+          onClick={() => void save()}
+          disabled={!dirty && !saved}
+        >
+          {saved ? "已保存" : "保存设置"}
+        </Button>
+      </div>
+    </footer>
+  );
+
   return (
     <div className="sp-settings-page">
       <header className="sp-settings-page__hero">
         <div className="sp-settings-page__title-block">
-          <span className="sp-eyebrow">SETTINGS · 本机偏好</span>
           <h1>设置</h1>
-          <p>默认模型、主题与关于更新，现在都收在同一个安静的页面里。</p>
+          <p>模型与密钥、输入整理和外观。</p>
         </div>
         <span className="sp-settings-page__privacy">
           <ShieldCheck size={14} />
-          密钥、项目与音频只保存在这台电脑
+          数据保存在本机
         </span>
       </header>
 
@@ -209,7 +267,6 @@ export function SettingsPage({
                   <Icon size={17} strokeWidth={1.7} />
                 </span>
                 <span className="sp-settings-nav__copy">
-                  <span className="sp-settings-nav__english">{item.english}</span>
                   <strong>{item.label}</strong>
                   <em>{item.description}</em>
                 </span>
@@ -217,11 +274,6 @@ export function SettingsPage({
               </button>
             );
           })}
-          <div className="sp-settings-nav__spacer" />
-          <div className="sp-settings-nav__foot">
-            <Sparkles size={13} />
-            <span>主题切换使用 View Transition 与弹簧动效；系统开启「减少动态效果」时会自动降级为淡入。</span>
-          </div>
         </nav>
 
         <div className="sp-settings-page__content">
@@ -237,14 +289,11 @@ export function SettingsPage({
               >
                 <header className="sp-settings-pane__head">
                   <div>
-                    <span className="sp-settings-pane__kicker">DEFAULT MODELS</span>
                     <h2>默认模型</h2>
-                    <p>
-                      配置 TTS 与 ASR 的供应商、接口地址、密钥和默认模型。每个项目与每一句仍可单独覆盖。
-                    </p>
+                    <p>配置 TTS、ASR 的供应商、接口、密钥和默认模型。项目和单句仍可单独覆盖。</p>
                   </div>
                   <span className="sp-settings-pane__badge">
-                    {configuredCount} / {catalog.length} 个供应商就绪
+                    {configuredCount} / {catalog.length} 已配置
                   </span>
                 </header>
 
@@ -273,7 +322,7 @@ export function SettingsPage({
                           <span className="sp-settings__provider-stamp">{provider.shortName}</span>
                           <span className="sp-settings__provider-name">
                             <strong>{provider.name.replace(/ TTS.*/, "")}</strong>
-                            <em>{ready ? "已配置" : "需要密钥"}</em>
+                            <em>{ready ? "已配置" : "未配置"}</em>
                           </span>
                           <i className={`sp-dot ${ready ? "is-on" : "is-off"}`} />
                         </button>
@@ -281,11 +330,7 @@ export function SettingsPage({
                     })}
                     <div className="sp-settings__local">
                       <ShieldCheck size={15} />
-                      <span>
-                        密钥只写入本机应用数据目录，
-                        <br />
-                        不会上传到任何第三方。
-                      </span>
+                      <span>密钥仅保存在本机。</span>
                     </div>
                   </aside>
 
@@ -294,10 +339,10 @@ export function SettingsPage({
                       <motion.div
                         key={selectedId}
                         className="sp-provider-panel"
-                        initial={{ opacity: 0, x: 10 }}
+                        initial={{ opacity: 0, x: 8 }}
                         animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -8 }}
-                        transition={{ type: "spring", stiffness: 460, damping: 40, mass: 0.7 }}
+                        exit={{ opacity: 0, x: -6 }}
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                       >
                         {providerInfo ? (
                           <>
@@ -316,18 +361,12 @@ export function SettingsPage({
                                 </span>
                                 <div>
                                   <strong>无需 API Key</strong>
-                                  <p>
-                                    Edge TTS 通过微软在线朗读服务合成，直接生成 MP3 后转存为 WAV。
-                                    若所在网络限制该服务，可改用其他供应商。
-                                  </p>
+                                  <p>Edge TTS 使用微软在线朗读服务；若当前网络无法连接，可改用其他供应商。</p>
                                 </div>
                               </div>
                             ) : (
                               <div className="sp-settings__form">
-                                <Field
-                                  label="API Key"
-                                  hint="密钥只写入本机应用数据目录，不会上传到任何第三方。"
-                                >
+                                <Field label="API Key">
                                   <div className="sp-secret-input">
                                     <KeyRound size={14} />
                                     <input
@@ -354,7 +393,7 @@ export function SettingsPage({
                               {providerInfo.id !== "edge" ? (
                                 <Field
                                   label="Base URL"
-                                  hint="使用自建网关时，请保留供应商要求的路径前缀。"
+                                  hint="填写控制台给出的地址；程序会补全接口路径。"
                                 >
                                   <div className="sp-url-input">
                                     <Server size={14} />
@@ -394,7 +433,7 @@ export function SettingsPage({
                                     className="sp-model-picker-trigger"
                                     onClick={() => setPicker("tts")}
                                   >
-                                    <Cpu size={11} /> 从供应商请求 TTS 模型…
+                                    <Cpu size={12} /> 获取 TTS 模型列表
                                   </button>
                                 </Field>
                                 <Field
@@ -423,7 +462,7 @@ export function SettingsPage({
                                       className="sp-model-picker-trigger"
                                       onClick={() => setPicker("asr")}
                                     >
-                                      <Cpu size={11} /> 从供应商请求 ASR 模型…
+                                      <Cpu size={12} /> 获取 ASR 模型列表
                                     </button>
                                   ) : null}
                                 </Field>
@@ -431,21 +470,17 @@ export function SettingsPage({
                             </div>
 
                             <div className="sp-settings__note">
-                              <span>NOTE</span>
+                              <span>说明</span>
                               <div>
                                 <p>{providerInfo.note}</p>
                                 {providerInfo.id === "qwen" &&
                                 config.model.startsWith("qwen-audio-3.") ? (
                                   <p className="sp-settings__model-warning">
-                                    qwen-audio-3.1 系列需要把 Base URL 填成 workspace 专属域名
-                                    （如 https://YOUR_WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com），
-                                    程序会调用 /api/v1/services/audio/tts/SpeechSynthesizer。
+                                    qwen-audio-3.1 需要 workspace 专属域名（例如
+                                    https://YOUR_WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com）。
+                                    填根地址或 /api/v1 即可，路径会自动补齐。
                                   </p>
                                 ) : null}
-                                <p className="sp-settings__filter-hint">
-                                  模型列表会识别并只显示 TTS（或 ASR）模型。DeepSeek 的 /models
-                                  只返回对话模型，因此会自动回退到内置 TTS 模型「tts」。
-                                </p>
                               </div>
                             </div>
 
@@ -457,12 +492,12 @@ export function SettingsPage({
                                   }`}
                                 />
                                 {config.apiKey || providerInfo.id === "edge"
-                                  ? "配置完整，可开始合成"
-                                  : "填写 API Key 后生效"}
+                                  ? "已配置"
+                                  : "未配置 API Key"}
                               </span>
                               <span>
-                                {providerInfo.requiresKey ? "API Key" : "免密钥"} ·{" "}
-                                {providerInfo.supportsAsr ? "支持 TTS / ASR" : "仅 TTS"}
+                                {providerInfo.requiresKey ? "需要 API Key" : "免密钥"} ·{" "}
+                                {providerInfo.supportsAsr ? "TTS 与 ASR" : "仅 TTS"}
                               </span>
                             </div>
                           </>
@@ -472,40 +507,7 @@ export function SettingsPage({
                   </div>
                 </div>
 
-                <footer className="sp-settings__footer sp-providers-footer">
-                  <span>
-                    {dirty ? (
-                      <>
-                        <i className="sp-dot is-off" /> 有未保存的改动，保存后才会用于新合成与转写
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck size={13} /> 所有请求由本机直接发往所选供应商
-                      </>
-                    )}
-                  </span>
-                  <div>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setDraft(settings.providers);
-                        setSaved(false);
-                      }}
-                      disabled={!dirty || saving}
-                    >
-                      放弃改动
-                    </Button>
-                    <Button
-                      variant="primary"
-                      icon={saved ? Check : undefined}
-                      loading={saving}
-                      onClick={() => void save()}
-                      disabled={!dirty && !saved}
-                    >
-                      {saved ? "已保存" : "保存模型设置"}
-                    </Button>
-                  </div>
-                </footer>
+                {saveFooter}
 
                 <ModelPickerDialog
                   open={picker !== null}
@@ -518,6 +520,103 @@ export function SettingsPage({
                   }
                 />
               </motion.section>
+            ) : section === "formatting" ? (
+              <motion.section
+                key="formatting"
+                id="settings-panel-formatting"
+                role="tabpanel"
+                aria-labelledby="settings-tab-formatting"
+                className="sp-settings-pane sp-format-pane"
+                {...paneMotion}
+              >
+                <header className="sp-settings-pane__head">
+                  <div>
+                    <h2>输入整理</h2>
+                    <p>离开台词输入框时，自动补齐大小写、标点和词间空格。默认关闭。</p>
+                  </div>
+                  <span className="sp-settings-pane__badge">
+                    {formatting.enabled ? "已开启" : "默认关闭"}
+                  </span>
+                </header>
+
+                <div className="sp-format-body">
+                  <section className={cn("sp-format-card", formatting.enabled && "is-on")}>
+                    <Toggle
+                      checked={formatting.enabled}
+                      onChange={(enabled) => updateFormatting({ enabled })}
+                      label="自动整理台词输入"
+                      description="只整理输入的文字，不会自动合成音频。含读音 / 停顿标记的句子会跳过。"
+                    />
+                    <div className="sp-format-example" aria-label="本地整理示例">
+                      <span className="sp-format-example__label">本地规则</span>
+                      <code>i am astudent</code>
+                      <ArrowRight size={14} />
+                      <strong>{LOCAL_EXAMPLE}</strong>
+                    </div>
+                  </section>
+
+                  <section className="sp-format-card">
+                    <div className="sp-format-card__head">
+                      <div>
+                        <h3>AI 兜底</h3>
+                        <p>
+                          常见拼写和连写由本地规则处理。只有本地词表不认识的单词，才会把这一句发给所选供应商。
+                        </p>
+                      </div>
+                    </div>
+                    <Toggle
+                      checked={formatting.aiFallback}
+                      onChange={(aiFallback) => updateFormatting({ aiFallback })}
+                      label="本地处理不了时使用 AI"
+                      description="关闭后只使用本地规则。AI 只接收当前这一句，不接收项目内容或密钥。"
+                    />
+                    <div className={cn("sp-format-ai", (!formatting.aiFallback || !formatting.enabled) && "is-muted")}>
+                      <div className="sp-settings__two">
+                        <Field label="AI 供应商">
+                          <Select
+                            value={formatting.aiProviderId}
+                            disabled={!formatting.aiFallback}
+                            aria-label="AI 兜底供应商"
+                            onChange={(event) => {
+                              const next = AI_PROVIDERS.find((item) => item.id === event.target.value);
+                              if (next) updateFormatting({ aiProviderId: next.id, aiModel: next.model });
+                            }}
+                          >
+                            {AI_PROVIDERS.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </Select>
+                        </Field>
+                        <Field label="模型">
+                          <input
+                            className="sp-input"
+                            value={formatting.aiModel}
+                            disabled={!formatting.aiFallback}
+                            onChange={(event) => updateFormatting({ aiModel: event.target.value })}
+                            placeholder="对话模型 ID"
+                            spellCheck={false}
+                          />
+                        </Field>
+                      </div>
+                      <p className="sp-format-ai__status">
+                        {aiProvider && aiProviderConfig?.apiKey.trim() ? (
+                          <>
+                            <Check size={12} /> 复用「默认模型」中 {aiProvider.name.replace(/ TTS.*/, "")} 的密钥和 Base URL
+                          </>
+                        ) : (
+                          <>
+                            <Info size={12} /> {aiProvider?.name.replace(/ TTS.*/, "") ?? "该供应商"} 还没有 API Key；本地整理仍可用，AI 兜底会跳过
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </section>
+                </div>
+
+                {saveFooter}
+              </motion.section>
             ) : section === "appearance" ? (
               <motion.section
                 key="appearance"
@@ -529,12 +628,8 @@ export function SettingsPage({
               >
                 <header className="sp-settings-pane__head">
                   <div>
-                    <span className="sp-settings-pane__kicker">APPEARANCE</span>
-                    <h2>主题设置</h2>
-                    <p>
-                    经典保留现在的纸页与朱砂；浅色与深色采用清透磨砂材质、柔和层级与克制的强调色。
-                      切换即时生效，并跟随这台电脑记住选择。
-                    </p>
+                    <h2>外观主题</h2>
+                    <p>经典保留暖纸与朱砂；浅色与深色共用一套蓝色强调和更大的圆角。</p>
                   </div>
                   <span className="sp-settings-pane__badge">
                     当前 · {THEMES.find((theme) => theme.id === settings.theme)?.label ?? "经典"}
@@ -591,37 +686,13 @@ export function SettingsPage({
                             <span className="sp-theme-card__tagline">{theme.tagline}</span>
                           </span>
                           <span className={cn("sp-theme-card__radio", active && "is-active")}>
-                            {active ? (
-                              <motion.span
-                                layoutId="theme-active-check"
-                                transition={{ type: "spring", stiffness: 620, damping: 34 }}
-                              >
-                                <Check size={11} strokeWidth={2.6} />
-                              </motion.span>
-                            ) : null}
+                            {active ? <Check size={11} strokeWidth={2.6} /> : null}
                           </span>
                         </span>
                         <span className="sp-theme-card__desc">{theme.description}</span>
                       </button>
                     );
                   })}
-                </div>
-
-                <div className="sp-theme-notes">
-                  <div>
-                    <strong>统一而不千篇一律</strong>
-                    <span>
-                      按钮、输入框、对话框、时间轴和编辑器共用同一套语义 token，三套主题只是替换材质与色板。
-                    </span>
-                  </div>
-                  <div>
-                    <strong>会被记住</strong>
-                    <span>主题写入本机设置，并在下次启动的第一帧就应用，不闪回旧配色。</span>
-                  </div>
-                  <div>
-                    <strong>尊重系统偏好</strong>
-                    <span>开启「减少动态效果」后，主题切换自动退化为短淡入。</span>
-                  </div>
                 </div>
               </motion.section>
             ) : (

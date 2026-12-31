@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.6.0 — 2026-12-31
+
+### 新增
+
+- **输入整理（默认关闭）**：离开台词输入框时自动整理英文输入。本地规则处理大小写、标点、空格与常见缩写；词表动态规划处理连写（`i am astudent` → `I am a student.`，`iamastudent` → `I am a student.`）。本地词表不认识的单词才请求可选的 AI 兜底，默认使用 DeepSeek `deepseek-chat`；AI 失败会保留本地结果。含 SSML 的句子自动跳过，避免偏移失效。
+- **提示音频**：每两句之间可以插入一段提示音频，导入后复制到项目资源目录，可在原位置试听、更换或移除。整轨顺序为「台词 → 提示音频 → 句间停顿 → 下一句」，时间轴显示为单独色块，导出时长同步包含。
+- **项目开发 skill**：新增 `.agents/skills/soundpage-dev/SKILL.md`，记录目录职责、接口协议、主题约束和验证命令，后续改项目不必重读整套架构。
+
+### 主题与文案
+
+- 浅色 / 深色统一为中性底、较大圆角、现代无衬线标题与单一靛蓝交互强调；深色底保持中性黑，不整体泛蓝。
+- 移除项目卡片与音色卡片的彩色顶部装饰条；保留语义色：女声玫红、男声青绿、旁白暖金、单人石板蓝，就绪状态绿色、未配置 / 错误红色。
+- 精简设置页、关于页、导入、录音转写、空白页与新建项目等页面文案；去掉主题说明卡片、重复的本机 / 密钥提示，以及关于页第二个检查更新入口。
+
+### 修复
+
+- **Qwen3-ASR-Flash**：改为 OpenAI 兼容的 `/compatible-mode/v1/chat/completions` + `input_audio` 请求；原生回退改为当前接口要求的 `content: [{ "audio": dataUrl }]`。旧的 `input_audio` 原生请求与 `/audio/transcriptions` 回退是 ASR 不可用的原因。
+- **MiMo ASR**：改用 `/v1/chat/completions` 的 `input_audio` 协议，不再错误调用 OpenAI 的 multipart `/audio/transcriptions`；余额不足、Key 无效、权限不足会转换成可操作的中文提示。
+- **模型列表**：`list_provider_models` 在实时返回之后合并内置模型，Qwen 的 `qwen-audio-3.1-tts-flash / plus` 不再被 `/models` 漏掉而无法选择；模型选择器显示新增的内置条目数。
+- **阿里云自定义端点**：Qwen TTS 与模型列表会先剥离 `/compatible-mode/v1` 再按供应商规范拼路径；支持根域名、`/api/v1`、兼容模式地址或完整端点。
+
+### 验证
+
+- 前端：`tsc -b`、`vite build`、本地格式化 7 项测试、浏览器预览交互检查（默认关闭、开关保存、失焦整理、提示音频 UI、单一更新入口、主题持久化）通过。
+- 后端：`cargo test --lib` 30 项通过（另有 1 项需要联网的旧测试保持 ignored）。
+- 构建：`tauri build --bundles nsis` 使用本机已有的 NSIS 工具链离线生成安装包；`tauri.conf.json` 默认目标改为 `["nsis"]`，不再尝试 MSI / WiX 下载。
+- 接口实测：Qwen3-ASR-Flash 兼容模式与原生回退均识别成功；DeepSeek `deepseek-chat` AI 兜底成功；MiMo ASR 请求正确到达接口并返回 402 余额不足（本地配置的 MiMo 账户需充值）。
+
 ## v0.5.0 — 2026-12-16
 
 ### 新增
@@ -78,4 +106,3 @@
 - Qwen / MiMo / OpenAI 录音转写，追加到当前脚本。
 - Amicro 动效组件与纸张 / 墨色 / 朱砂视觉系统。
 - GitHub Release 自动下载入口与 Windows 构建说明。
-

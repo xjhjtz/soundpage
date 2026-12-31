@@ -98,7 +98,7 @@ pub async fn synthesize(
 
 #[cfg(test)]
 mod tests {
-    use super::audio_endpoint;
+    use super::{audio_endpoint, generation_endpoint};
 
     #[test]
     fn audio_endpoint_uses_workspace_host() {
@@ -110,13 +110,59 @@ mod tests {
             audio_endpoint("https://abc123.ap-southeast-1.maas.aliyuncs.com/api/v1"),
             "https://abc123.ap-southeast-1.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer"
         );
+        assert_eq!(
+            audio_endpoint("https://abc123.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"),
+            "https://abc123.ap-southeast-1.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer"
+        );
+    }
+
+    #[test]
+    fn generation_endpoint_accepts_base_and_compatible_urls() {
+        let expected =
+            "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation";
+        assert_eq!(generation_endpoint("https://dashscope.aliyuncs.com"), expected);
+        assert_eq!(
+            generation_endpoint("https://dashscope.aliyuncs.com/api/v1"),
+            expected
+        );
+        assert_eq!(
+            generation_endpoint("https://dashscope.aliyuncs.com/compatible-mode/v1"),
+            expected
+        );
     }
 }
 
+fn origin_of(base: &str) -> Option<&str> {
+    let scheme = base.find("://")?;
+    let host_start = scheme + 3;
+    let rest = &base[host_start..];
+    Some(match rest.find('/') {
+        Some(index) => &base[..host_start + index],
+        None => base.trim_end_matches('/'),
+    })
+}
+
+fn is_aliyun_host(base: &str) -> bool {
+    let lower = base.to_ascii_lowercase();
+    lower.contains("aliyuncs.com") || lower.contains("qianwenaiapi.com") || lower.contains("dashscope")
+}
+
+fn strip_compatible_mode(base: &str) -> &str {
+    base.trim()
+        .trim_end_matches('/')
+        .strip_suffix("/compatible-mode/v1")
+        .unwrap_or_else(|| base.trim().trim_end_matches('/'))
+}
+
 fn audio_endpoint(base: &str) -> String {
-    let base = base.trim().trim_end_matches('/');
+    let base = strip_compatible_mode(base);
     if base.ends_with("/SpeechSynthesizer") {
         return base.to_string();
+    }
+    if is_aliyun_host(base) {
+        if let Some(origin) = origin_of(base) {
+            return format!("{origin}/api/v1/services/audio/tts/SpeechSynthesizer");
+        }
     }
     if base.ends_with("/api/v1") {
         return format!("{base}/services/audio/tts/SpeechSynthesizer");
@@ -128,7 +174,12 @@ fn audio_endpoint(base: &str) -> String {
 }
 
 fn generation_endpoint(base: &str) -> String {
-    let base = base.trim().trim_end_matches('/');
+    let base = strip_compatible_mode(base);
+    if is_aliyun_host(base) {
+        if let Some(origin) = origin_of(base) {
+            return format!("{origin}/api/v1/services/aigc/multimodal-generation/generation");
+        }
+    }
     if base.ends_with("/api/v1") {
         format!("{base}/services/aigc/multimodal-generation/generation")
     } else if base.contains("/api/v1/") {

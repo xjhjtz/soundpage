@@ -55,6 +55,7 @@ impl AppState {
                 providers: default_provider_configs(),
                 last_project_id: None,
                 theme: Theme::default(),
+                formatting: FormattingSettings::default(),
             };
             write_json(&self.root.join("settings.json"), &settings)?;
         }
@@ -195,6 +196,7 @@ impl AppState {
                 trim_end_ms: 0,
                 trim_manual: false,
                 ssml: Vec::new(),
+                prompt_audio: None,
             }],
             settings,
             renders: Vec::new(),
@@ -216,6 +218,8 @@ impl AppState {
         for line in &mut project.lines {
             line.id = new_id("ln");
             line.audio = None;
+            // Prompt clips live in the original project's assets directory.
+            line.prompt_audio = None;
         }
         project.settings.filename = slug(&project.title);
         self.save_project(project)
@@ -250,6 +254,7 @@ impl AppState {
                 providers: default_provider_configs(),
                 last_project_id: None,
                 theme: Theme::default(),
+                formatting: FormattingSettings::default(),
             });
         // Keep the provider list complete when new integrations are added.
         for default in default_provider_configs() {

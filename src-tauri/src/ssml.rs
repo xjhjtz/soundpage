@@ -286,6 +286,7 @@ mod tests {
             trim_end_ms: 0,
             trim_manual: false,
             ssml: tags,
+            prompt_audio: None,
         }
     }
 

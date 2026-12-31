@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   BootstrapData,
+  FormattingSettings,
   ImportedMusic,
   Project,
   ProjectCreateInput,
@@ -56,9 +57,9 @@ export const mockCatalog: ProviderInfo[] = [
   },
   {
     id: "mimo",
-    name: "小米 MiMo TTS",
+    name: "小米 MiMo",
     shortName: "MIMO",
-    description: "MiMo-V2.5-TTS，支持自然语言风格控制，英文音色自然。",
+    description: "MiMo-V2.5 TTS 与 ASR，可合成英文音色，也可把录音转成文字。",
     requiresKey: true,
     supportsAsr: true,
     defaultBaseUrl: "https://api.xiaomimimo.com/v1",
@@ -74,13 +75,13 @@ export const mockCatalog: ProviderInfo[] = [
       voice("Dean", "Dean · 英文男声", "male", "en-US"),
       voice("苏打", "苏打 · 中文男声", "male", "zh-CN"),
     ],
-    note: "请求走 OpenAI 兼容的 chat/completions，音频在 message.audio.data 中返回。",
+    note: "TTS 走 chat/completions；ASR 也使用 chat/completions 的内联音频格式。",
   },
   {
     id: "deepseek",
     name: "DeepSeek TTS",
     shortName: "DEEPSEEK",
-    description: "DeepSeek 官方工具 TTS，直接返回 WAV，音色极简。",
+    description: "通过 DeepSeek 官方工具接口合成 WAV。",
     requiresKey: true,
     supportsAsr: false,
     defaultBaseUrl: "https://api.deepseek.com",
@@ -116,7 +117,7 @@ export const mockCatalog: ProviderInfo[] = [
     id: "qwen",
     name: "通义 Qwen TTS / ASR",
     shortName: "QWEN",
-    description: "Qwen-Audio-3.1-TTS（SpeechSynthesizer 端点）与 Qwen3-TTS Flash，可合成，也可从录音转写脚本。",
+    description: "Qwen-Audio-3.1 与 Qwen3-TTS；同一把密钥也用于 Qwen3-ASR 录音转写。",
     requiresKey: true,
     supportsAsr: true,
     defaultBaseUrl: "https://dashscope.aliyuncs.com",
@@ -148,7 +149,7 @@ export const mockCatalog: ProviderInfo[] = [
       voice("Ethan", "Ethan · 英文/中文", "male", "multi"),
       voice("Dylan", "Dylan · 英文/中文", "male", "multi"),
     ],
-    note: "qwen-audio-3.1 使用 workspace 专属域名 + /api/v1/services/audio/tts/SpeechSynthesizer；旧 qwen3-tts-flash 走 multimodal-generation。",
+    note: "qwen-audio-3.1 需要 workspace 专属域名；填根地址、/api/v1 或兼容模式地址均可，接口路径会自动补齐。qwen3-asr-flash 走兼容模式。",
   },
   {
     id: "glm",
@@ -454,7 +455,20 @@ function readState(): { projects: Project[]; settings: AppSettings } {
             ...line,
           })),
         }));
-        parsed.settings = { ...parsed.settings, theme: parsed.settings?.theme ?? "classic" };
+        const savedFormatting =
+          (parsed.settings as { formatting?: Partial<FormattingSettings> } | undefined)
+            ?.formatting ?? {};
+        parsed.settings = {
+          ...parsed.settings,
+          theme: parsed.settings?.theme ?? "classic",
+          formatting: {
+            enabled: false,
+            aiFallback: true,
+            aiProviderId: "deepseek",
+            aiModel: "deepseek-chat",
+            ...savedFormatting,
+          },
+        };
         return parsed;
       }
     }
@@ -466,6 +480,12 @@ function readState(): { projects: Project[]; settings: AppSettings } {
     providers: defaults,
     lastProjectId: projects[0].id,
     theme: "classic",
+    formatting: {
+      enabled: false,
+      aiFallback: true,
+      aiProviderId: "deepseek",
+      aiModel: "deepseek-chat",
+    },
   };
   writeState(projects, settings);
   return { projects, settings };
@@ -548,6 +568,7 @@ export async function mockDuplicateProject(id: string): Promise<Project> {
       ...line,
       id: `ln_copy_${Date.now()}_${index}`,
       audio: null,
+      promptAudio: null,
     })),
   };
   writeState([copy, ...state.projects], state.settings);
@@ -689,7 +710,10 @@ export async function mockRenderProject(project: Project): Promise<RenderResult>
     (project.settings.intro.enabled ? project.settings.intro.durationMs : 0) +
     project.lines.reduce(
       (sum, line, index) =>
-        sum + durationFor(line.text) + (index === project.lines.length - 1 ? 0 : line.pauseAfterMs),
+        sum +
+        durationFor(line.text) +
+        (index === project.lines.length - 1 ? 0 : (line.promptAudio?.durationMs ?? 0)) +
+        (index === project.lines.length - 1 ? 0 : line.pauseAfterMs),
       0,
     ) +
     project.settings.tailMs;
@@ -747,6 +771,15 @@ export async function mockImportMusic(path: string): Promise<ImportedMusic> {
   };
 }
 
+export async function mockImportPromptAudio(path: string): Promise<ImportedMusic> {
+  await wait(180);
+  return {
+    path,
+    name: path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "提示音频",
+    durationMs: 2800,
+  };
+}
+
 export async function mockTranscribe(
   providerId = "qwen",
   _model?: string | null,
@@ -758,13 +791,22 @@ export async function mockTranscribe(
   };
 }
 
+export async function mockAiFormatText(
+  text: string,
+  _providerId: string,
+  _model: string,
+): Promise<string> {
+  await wait(420);
+  return text;
+}
+
 export async function mockCheckForUpdate(): Promise<UpdateInfo> {
   await wait(700);
   return {
-    currentVersion: "0.5.0",
-    latestVersion: "0.5.0",
+    currentVersion: "0.6.0",
+    latestVersion: "0.6.0",
     hasUpdate: false,
-    releaseName: "声页 SoundPage v0.5.0",
+    releaseName: "声页 SoundPage v0.6.0",
     notes: "当前为浏览器设计预览，更新检查在桌面端从 GitHub Releases 读取。",
     releaseUrl: "https://github.com/xjhjtz/soundpage/releases/latest",
     publishedAt: new Date().toISOString(),

@@ -149,9 +149,9 @@ export function ImportScriptDialog({ open, onClose, onImport }: ImportScriptDial
       <div className="sp-import">
         <header className="sp-import__header">
           <div className="sp-import__heading">
-            <span className="sp-eyebrow">FROM IMAGE TO SCRIPT · 视觉 AI 导入</span>
+            <span className="sp-eyebrow">从图片导入</span>
             <h2 id="import-title">导入台词</h2>
-            <p>不用手写 JSON。把听力图片和下面的 Prompt 一起交给视觉 AI，再把返回内容贴回来。</p>
+            <p>把听力图片和下面的提示词一起交给视觉 AI，贴回返回的 JSON。</p>
           </div>
           <button className="sp-dialog-close" onClick={onClose} aria-label="关闭导入台词">
             <X size={16} />
@@ -164,7 +164,7 @@ export function ImportScriptDialog({ open, onClose, onImport }: ImportScriptDial
               <span className="sp-import-step__number">01</span>
               <div className="sp-import-step__copy">
                 <h3>复制 Prompt，和听力图片一起发给视觉 AI</h3>
-                <p>ChatGPT、Claude、Gemini、豆包等支持图片的模型都可以。整段复制，不要只复制示例。</p>
+                <p>任意能看图片的模型都可以。整段复制。</p>
               </div>
               <Button
                 variant={copied ? "secondary" : "primary"}
@@ -178,7 +178,7 @@ export function ImportScriptDialog({ open, onClose, onImport }: ImportScriptDial
 
             <div className="sp-prompt-box">
               <div className="sp-prompt-box__bar">
-                <span>PROMPT · 结构化提取</span>
+                <span>提示词</span>
                 <span>{VISION_SCRIPT_PROMPT.length} 字符</span>
               </div>
               <pre>{VISION_SCRIPT_PROMPT}</pre>
@@ -277,7 +277,7 @@ export function ImportScriptDialog({ open, onClose, onImport }: ImportScriptDial
 
           <aside className="sp-import__right">
             <div className="sp-import__right-head">
-              <span className="sp-import__right-kicker">PREVIEW · 预览</span>
+              <span className="sp-import__right-kicker">预览</span>
               <span className={cn("sp-import__status", parsed ? "is-ready" : "")}>
                 <i className={`sp-dot ${parsed ? "is-on" : "is-off"}`} />
                 {parsed ? "可以导入" : "等待 JSON"}

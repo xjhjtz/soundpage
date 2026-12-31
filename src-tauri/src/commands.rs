@@ -1,4 +1,5 @@
 use crate::audio::{self, ComposeLine, IntroSpec};
+use crate::ai_format;
 use crate::export::{self, ExportMeta};
 use crate::model_filter;
 use crate::models::*;
@@ -315,6 +316,11 @@ pub fn bootstrap(state: State<'_, AppState>) -> Result<serde_json::Value, String
                     line.audio = None;
                 }
             }
+            if let Some(prompt) = &line.prompt_audio {
+                if prompt.path.is_empty() || !Path::new(&prompt.path).exists() {
+                    line.prompt_audio = None;
+                }
+            }
         }
     }
     if settings.last_project_id.is_none() {
@@ -470,6 +476,7 @@ pub async fn list_provider_models(
             message,
             hidden_count: 0,
             purpose: purpose.clone(),
+            builtin_added: 0,
         }
     };
     if provider_id == "edge" {
@@ -538,9 +545,9 @@ pub async fn list_provider_models(
         )));
     }
     let total = all_ids.len();
-    let models = model_filter::filter_models(&provider_id, &purpose, &all_ids, &rows);
-    let hidden_count = total - models.len();
-    if models.is_empty() {
+    let remote_models = model_filter::filter_models(&provider_id, &purpose, &all_ids, &rows);
+    let hidden_count = total - remote_models.len();
+    if remote_models.is_empty() {
         let message = if purpose == model_filter::PURPOSE_ASR {
             format!(
                 "供应商实时返回的 {total} 个模型里没有可识别的语音识别模型，已改用内置转写模型。"
@@ -553,13 +560,38 @@ pub async fn list_provider_models(
             ..fallback(Some(message))
         });
     }
+    // Provider model lists are often incomplete: workspace-only Qwen-Audio-3.1
+    // voices and freshly released speech models can be callable even though
+    // `/models` omits them. Keep the catalogue entries visible alongside live
+    // results so they never disappear from the picker.
+    let builtin = model_filter::fallback_models(&purpose, &info.models, &info.asr_models);
+    let mut models = builtin.clone();
+    let mut builtin_added = 0usize;
+    for model in remote_models {
+        if !models.iter().any(|item| item == &model) {
+            models.push(model);
+        }
+    }
+    for model in &builtin {
+        if !all_ids.iter().any(|item| item == model) {
+            builtin_added += 1;
+        }
+    }
+    let message = if builtin_added > 0 {
+        Some(format!(
+            "已合并 {builtin_added} 个内置模型；供应商列表未返回的版本仍可直接选用。"
+        ))
+    } else {
+        None
+    };
     Ok(ModelList {
         provider_id,
         models,
         source: "remote".into(),
-        message: None,
+        message,
         hidden_count,
         purpose,
+        builtin_added,
     })
 }
 
@@ -616,8 +648,28 @@ fn brief_json(value: &serde_json::Value) -> String {
 
 fn models_endpoint(provider_id: &str, base: &str) -> String {
     let base = base.trim().trim_end_matches('/');
-    if provider_id == "qwen" && base.contains("dashscope.aliyuncs.com") {
-        return "https://dashscope.aliyuncs.com/compatible-mode/v1/models".into();
+    if provider_id == "qwen" {
+        if base.ends_with("/models") {
+            return base.to_string();
+        }
+        let lower = base.to_ascii_lowercase();
+        if lower.contains("aliyuncs.com")
+            || lower.contains("qianwenaiapi.com")
+            || lower.contains("dashscope")
+        {
+            let origin = base
+                .find("://")
+                .map(|scheme| {
+                    let host_start = scheme + 3;
+                    let rest = &base[host_start..];
+                    match rest.find('/') {
+                        Some(slash) => &base[..host_start + slash],
+                        None => base,
+                    }
+                })
+                .unwrap_or(base);
+            return format!("{origin}/compatible-mode/v1/models");
+        }
     }
     if base.ends_with("/models") {
         return base.to_string();
@@ -699,6 +751,7 @@ async fn render_project_inner(
     }
     let total = project.lines.len();
     let mut line_samples: Vec<Vec<f32>> = Vec::with_capacity(total);
+    let mut prompt_samples: Vec<Option<Vec<f32>>> = Vec::with_capacity(total);
     let mut pauses: Vec<u32> = Vec::with_capacity(total);
     let mut cached_lines = 0usize;
     let mut synthesized_lines = 0usize;
@@ -760,6 +813,31 @@ async fn render_project_inner(
             result.trim_start_ms,
             result.trim_end_ms,
         ));
+        // A prompt clip belongs to the gap after this line and before the next
+        // line. Clips attached to the final line are ignored until the line
+        // moves back above another line.
+        let cue = if index + 1 < total {
+            line.prompt_audio.as_ref().map(|prompt| {
+                let path = prompt.path.clone();
+                let gain_db = prompt.gain_db;
+                (path, gain_db)
+            })
+        } else {
+            None
+        };
+        let cue_samples = match cue {
+            Some((path, gain_db)) => {
+                let cue_index = index + 1;
+                Some(
+                    tokio::task::spawn_blocking(move || audio::read_prompt_audio(&path, gain_db))
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .map_err(|e| format!("第 {cue_index} 句后的提示音频无法读取：{e}"))?,
+                )
+            }
+            None => None,
+        };
+        prompt_samples.push(cue_samples);
         // The trailing gap is represented by `settings.tail_ms`, not by a pause
         // after the final line; avoid counting both.
         pauses.push(if index + 1 == total {
@@ -783,7 +861,7 @@ async fn render_project_inner(
             current: total,
             total,
             percent: 86.0,
-            message: "正在铺排前奏与句间停顿".into(),
+            message: "正在混入前奏、提示音频与停顿".into(),
             line_id: None,
             preview_path: None,
         },
@@ -807,6 +885,7 @@ async fn render_project_inner(
         .enumerate()
         .map(|(index, samples)| ComposeLine {
             samples,
+            prompt: prompt_samples[index].as_deref(),
             pause_after_ms: pauses[index],
         })
         .collect();
@@ -1007,6 +1086,42 @@ pub async fn preview_builtin_music(
 }
 
 #[tauri::command]
+pub fn import_prompt_audio(
+    state: State<'_, AppState>,
+    project_id: String,
+    source_path: String,
+) -> Result<ImportedMusic, String> {
+    let source = Path::new(&source_path);
+    if !source.exists() {
+        return Err("找不到提示音频文件".into());
+    }
+    let ext = source
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(ext.as_str(), "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac") {
+        return Err("提示音频仅支持 MP3 / WAV / FLAC / OGG / M4A / AAC".into());
+    }
+    let duration_ms = audio::probe_file_duration(&source_path)
+        .map_err(|e| format!("无法读取提示音频：{e}"))?;
+    let assets = state.ensure_assets_dir(&project_id)?;
+    let target = assets.join(format!("cue-{}.{}", new_id("p"), ext));
+    std::fs::copy(source, &target).map_err(|e| format!("保存提示音频失败：{e}"))?;
+    let name = source
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("提示音频")
+        .to_string();
+    Ok(ImportedMusic {
+        path: target.to_string_lossy().to_string(),
+        name,
+        duration_ms,
+    })
+}
+
+#[tauri::command]
 pub async fn transcribe_recording(
     state: State<'_, AppState>,
     provider_id: String,
@@ -1022,4 +1137,51 @@ pub async fn transcribe_recording(
     }
     let text = asr::transcribe(&state.client, &provider_id, &config, &path).await?;
     Ok(TranscriptionResult { text, provider_id })
+}
+
+#[tauri::command]
+pub async fn ai_format_text(
+    state: State<'_, AppState>,
+    text: String,
+    provider_id: String,
+    model: String,
+) -> Result<String, String> {
+    let config = state.provider_config(&provider_id)?;
+    ai_format::improve_text(
+        &state.client,
+        &provider_id,
+        &config.base_url,
+        &config.api_key,
+        &model,
+        &text,
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::models_endpoint;
+
+    #[test]
+    fn qwen_model_listing_uses_compatible_host_for_custom_endpoints() {
+        assert_eq!(
+            models_endpoint("qwen", "https://dashscope.aliyuncs.com"),
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/models"
+        );
+        assert_eq!(
+            models_endpoint(
+                "qwen",
+                "https://ws123.ap-southeast-1.maas.aliyuncs.com/api/v1"
+            ),
+            "https://ws123.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/models"
+        );
+        assert_eq!(
+            models_endpoint("qwen", "https://ws123.ap-southeast-1.maas.aliyuncs.com"),
+            "https://ws123.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/models"
+        );
+        assert_eq!(
+            models_endpoint("openai", "https://api.openai.com/v1"),
+            "https://api.openai.com/v1/models"
+        );
+    }
 }

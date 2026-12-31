@@ -89,6 +89,7 @@ export function estimateProjectMs(project: Project): number {
     (sum, line, index) =>
       sum +
       estimateLineMs(line) +
+      (index === project.lines.length - 1 ? 0 : (line.promptAudio?.durationMs ?? 0)) +
       (index === project.lines.length - 1 ? 0 : line.pauseAfterMs),
     0,
   );
@@ -118,6 +119,5 @@ export function hashBars(seed: string, count = 18): number[] {
     return 18 + (hash % 68);
   });
 }
-
 
 

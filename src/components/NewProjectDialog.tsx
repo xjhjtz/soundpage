@@ -78,8 +78,8 @@ export function NewProjectDialog({
       <div className="sp-new">
         <header className="sp-new__header">
           <div>
-            <span className="sp-eyebrow">NEW PROJECT · 新建工程</span>
-            <h2 id="new-project-title">建立一份听力材料</h2>
+            <span className="sp-eyebrow">新建项目</span>
+            <h2 id="new-project-title">听力项目</h2>
           </div>
           <button className="sp-dialog-close" onClick={onClose} aria-label="关闭">
             <X size={16} />
@@ -87,7 +87,7 @@ export function NewProjectDialog({
         </header>
 
         <div className="sp-new__body">
-          <Field label="项目标题" hint="英文标题更有教材目录感，也会用于默认文件名。">
+          <Field label="项目标题" hint="标题会用作默认文件名的一部分。">
             <input
               className="sp-input sp-input--title"
               value={title}
@@ -131,7 +131,7 @@ export function NewProjectDialog({
               className="sp-textarea"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="这段材料的使用场景、难度，或听力训练目标。"
+              placeholder="使用场景、难度或备注。"
               rows={2}
             />
           </Field>
@@ -230,7 +230,6 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onClose={onCancel} className="sp-confirm-dialog">
       <div className="sp-confirm">
-        <span className="sp-confirm__kicker">PLEASE CONFIRM</span>
         <h3>{title}</h3>
         <p>{description}</p>
         <div className="sp-confirm__actions">

@@ -76,9 +76,8 @@ export function ProjectLibrary({
       <FadeUp duration={0.55} yOffset={14}>
         <header className="sp-library__header">
           <div className="sp-library__title-block">
-            <span className="sp-eyebrow">LIBRARY · 本机项目</span>
             <h1>项目库</h1>
-            <p>把脚本、声音与停顿留在同一个工程里。每一个项目，都是一份可以直接进考场的听力材料。</p>
+            <p>管理听力脚本、声音和导出记录。</p>
           </div>
           <Button variant="primary" size="lg" icon={FolderPlus} onClick={onNewProject}>
             新建项目
@@ -89,31 +88,31 @@ export function ProjectLibrary({
       <FadeUp delay={0.08} yOffset={12}>
         <div className="sp-library__stats">
           <div className="sp-stat">
-            <span>PROJECTS</span>
+            <span>项目</span>
             <strong>
               <CountUp value={projects.length} />
             </strong>
-            <em>个听力工程</em>
+            <em>听力项目</em>
           </div>
           <div className="sp-stat">
-            <span>LINES</span>
+            <span>台词</span>
             <strong>
               <CountUp value={totalLines} />
             </strong>
-            <em>句台词已编排</em>
+            <em>已编排</em>
           </div>
           <div className="sp-stat">
-            <span>RUNTIME</span>
+            <span>时长</span>
             <strong>{formatDuration(totalDuration)}</strong>
             <em>预计总时长</em>
           </div>
           <div className="sp-stat">
-            <span>ENGINES</span>
+            <span>语音</span>
             <strong>
               <CountUp value={configuredProviders} />
               <small> / {catalog.length}</small>
             </strong>
-            <em>个引擎已就绪</em>
+            <em>个供应商就绪</em>
           </div>
         </div>
       </FadeUp>
@@ -143,7 +142,7 @@ export function ProjectLibrary({
           icon={FileAudio}
           title={query ? "没有匹配的项目" : "还没有听力项目"}
           description={
-            query ? "换一个标题或单元关键词试试。" : "从一段对话开始，先把脚本写下来，声音随后就到。"
+            query ? "换一个标题或单元关键词试试。" : "新建项目后填写脚本，再选择声音合成。"
           }
           action={
             query ? (

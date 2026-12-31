@@ -57,6 +57,12 @@ function App() {
     providers: [],
     lastProjectId: null,
     theme: "classic",
+    formatting: {
+      enabled: false,
+      aiFallback: true,
+      aiProviderId: "deepseek",
+      aiModel: "deepseek-chat",
+    },
   });
   const [catalog, setCatalog] = useState<ProviderInfo[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -69,7 +75,7 @@ function App() {
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "dirty" | "error">("saved");
-  const [currentVersion, setCurrentVersion] = useState("0.5.0");
+  const [currentVersion, setCurrentVersion] = useState("0.6.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -307,7 +313,7 @@ function App() {
     try {
       const saved = await saveSettings(next);
       setSettings(saved);
-      showToast("默认模型设置已保存。", "success");
+      showToast("设置已保存。", "success");
     } catch (error) {
       showToast(errorMessage(error), "error");
       throw error;

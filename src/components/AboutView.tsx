@@ -97,28 +97,26 @@ export function AboutView({
         <div className="sp-about__brand">
           <BrandMark size={72} />
           <div>
-            <span className="sp-eyebrow">ABOUT · 关于声页</span>
             <h1>声页</h1>
-            <p>SOUNDPAGE · LISTENING MATERIAL STUDIO</p>
+            <p>英语听力材料合成工具</p>
           </div>
         </div>
         <div className="sp-about__version-block">
           <span className="sp-about__version">v{currentVersion}</span>
-          <span>Windows x64 · 本地优先</span>
+          <span>Windows x64</span>
         </div>
       </header>
 
       <p className="sp-about__lede">
-        把英语听力脚本、男女声与旁白、句间停顿、片头音乐和整轨导出收进一个安静的桌面工作台。
-        不依赖云端工程，不替你改写教材，所有项目、密钥与音频都留在本机。
+        编写英语听力脚本，分配男女声与旁白，调整停顿，加入前奏和提示音频，再导出整轨。
+        项目、密钥与音频都保存在本机。
       </p>
 
       <div className="sp-about__grid">
         <section className="sp-about__card sp-about__update">
           <div className="sp-about__card-head">
             <div>
-              <span className="sp-about__kicker">OTA UPDATE</span>
-              <h2>在线更新</h2>
+              <h2>版本与更新</h2>
             </div>
             <span className="sp-about__source">
               <Code2 size={12} /> GitHub Releases
@@ -129,8 +127,7 @@ export function AboutView({
             <div className="sp-about__update-state">
               <LoaderCircle size={18} className="sp-spin" />
               <div>
-                <strong>正在读取最新 Release…</strong>
-                <span>只检查版本与安装包，不会上传本机数据。</span>
+                <strong>正在查询 GitHub Releases…</strong>
               </div>
             </div>
           ) : updateError ? (
@@ -176,7 +173,7 @@ export function AboutView({
                 </Button>
               </div>
               <p className="sp-about__update-note">
-                安装器启动后按提示完成更新。项目、缓存与密钥都在独立数据目录，不会被覆盖。
+                启动安装器后按提示完成更新，项目、缓存与密钥不会被覆盖。
               </p>
             </div>
           ) : (
@@ -191,34 +188,24 @@ export function AboutView({
                   {updateInfo?.publishedAt ? ` · 上次发布 ${shortDate(updateInfo.publishedAt)}` : ""}
                 </span>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={RefreshCw}
-                onClick={onCheckUpdate}
-              >
-                重新检查
-              </Button>
             </div>
           )}
 
-          {!checkingUpdate && !updateAvailable && !updateError ? (
-            <div className="sp-about__update-meta">
-              <span>
-                <ShieldCheck size={12} /> 安装包来自本仓库的 HTTPS Release
-              </span>
-              <button type="button" onClick={onCheckUpdate}>
-                <RefreshCw size={12} /> 检查更新
-              </button>
-            </div>
-          ) : null}
+          <div className="sp-about__update-meta">
+            <span>
+              <ShieldCheck size={12} /> 安装包来自本仓库的 GitHub Release
+            </span>
+            <button type="button" onClick={onCheckUpdate} disabled={checkingUpdate}>
+              <RefreshCw size={12} className={checkingUpdate ? "sp-spin" : undefined} />
+              {checkingUpdate ? "检查中…" : updateInfo ? "重新检查" : "检查更新"}
+            </button>
+          </div>
         </section>
 
         <section className="sp-about__card sp-about__features">
           <div className="sp-about__card-head">
             <div>
-              <span className="sp-about__kicker">FOUNDATION</span>
-              <h2>这套工具</h2>
+              <h2>技术栈</h2>
             </div>
             <AudioLines size={15} className="sp-about__muted-icon" />
           </div>
@@ -237,7 +224,7 @@ export function AboutView({
             </div>
             <div>
               <dt>动效</dt>
-              <dd>Motion 弹簧与 View Transition</dd>
+              <dd>Motion</dd>
             </div>
           </dl>
           <div className="sp-about__links">
@@ -262,8 +249,7 @@ export function AboutView({
         <section className="sp-about__card sp-about__release">
           <div className="sp-about__card-head">
             <div>
-              <span className="sp-about__kicker">CURRENT RELEASE</span>
-              <h2>这一版更新了什么</h2>
+              <h2>本版更新</h2>
             </div>
             <span className="sp-about__release-version">v{currentRelease.version}</span>
           </div>
@@ -293,8 +279,7 @@ export function AboutView({
         <section className="sp-about__card sp-about__credits">
           <div className="sp-about__card-head">
             <div>
-              <span className="sp-about__kicker">GITHUB CONTRIBUTORS</span>
-              <h2>贡献墙</h2>
+              <h2>贡献者</h2>
             </div>
             <button
               type="button"
@@ -370,15 +355,12 @@ export function AboutView({
               </button>
             ))}
           </div>
-          <p className="sp-about__thanks">
-            也感谢每一个把课堂听力做得更好的老师、编辑和学生。
-          </p>
         </section>
       </div>
 
       <footer className="sp-about__footer">
-        <span>声页 SoundPage · 本地优先 · MIT</span>
-        <span>BUILT WITH TAURI / RUST / REACT</span>
+        <span>声页 SoundPage</span>
+        <span>MIT License</span>
       </footer>
     </div>
   );

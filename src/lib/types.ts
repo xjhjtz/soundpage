@@ -3,7 +3,7 @@ export type ReadingMode = "dialogue" | "single";
 export type ThemeId = "classic" | "dark" | "light";
 export type ExportFormat = "wav" | "flac" | "mp3";
 export type ExportChannels = "mono" | "stereo";
-export type SettingsSection = "providers" | "appearance" | "about";
+export type SettingsSection = "providers" | "formatting" | "appearance" | "about";
 
 export interface LineAudio {
   path: string;
@@ -38,6 +38,16 @@ export interface ScriptLine {
   trimStartMs?: number;
   trimEndMs?: number;
   trimManual?: boolean;
+  /** Optional prompt clip played after this line and before its pause. */
+  promptAudio?: PromptAudio | null;
+}
+
+export interface PromptAudio {
+  /** Project-owned copy under the project's assets folder. */
+  path: string;
+  name: string;
+  durationMs: number;
+  gainDb: number;
 }
 
 export interface VoiceSet {
@@ -130,6 +140,16 @@ export interface AppSettings {
   providers: ProviderConfig[];
   lastProjectId: string | null;
   theme: ThemeId;
+  formatting: FormattingSettings;
+}
+
+export interface FormattingSettings {
+  /** Off for new and migrated installs until the user opts in. */
+  enabled: boolean;
+  /** Only ask AI when local rules cannot explain a word. */
+  aiFallback: boolean;
+  aiProviderId: string;
+  aiModel: string;
 }
 
 export interface VoiceOption {
@@ -187,6 +207,8 @@ export interface ModelList {
   message?: string | null;
   hiddenCount?: number;
   purpose?: "tts" | "asr";
+  /** Built-in models appended because the provider's /models omitted them. */
+  builtinAdded?: number;
 }
 
 export interface GithubContributor {

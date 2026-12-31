@@ -1,3 +1,4 @@
+mod ai_format;
 mod audio;
 mod commands;
 mod export;
@@ -40,8 +41,10 @@ pub fn run() {
             commands::render_project,
             commands::cancel_render,
             commands::import_intro_music,
+            commands::import_prompt_audio,
             commands::preview_builtin_music,
             commands::transcribe_recording,
+            commands::ai_format_text,
             updates::check_for_update,
             updates::download_update,
         ])

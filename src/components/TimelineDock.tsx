@@ -31,7 +31,7 @@ interface TimelineDockProps {
 
 interface Segment {
   id: string;
-  kind: "intro" | "line" | "tail";
+  kind: "intro" | "line" | "cue" | "gap" | "tail";
   index?: number;
   speaker?: string;
   duration: number;
@@ -63,6 +63,7 @@ export function TimelineDock({
       (sum, line, index) =>
         sum +
         estimateLineMs(line) +
+        (index === project.lines.length - 1 ? 0 : (line.promptAudio?.durationMs ?? 0)) +
         (index === project.lines.length - 1 ? 0 : line.pauseAfterMs),
       0,
     ) +
@@ -79,7 +80,10 @@ export function TimelineDock({
     let cursor = project.settings.intro.enabled ? project.settings.intro.durationMs : 0;
     return project.lines.map((line, index) => {
       const start = cursor;
-      cursor += estimateLineMs(line) + (index === project.lines.length - 1 ? 0 : line.pauseAfterMs);
+      cursor +=
+        estimateLineMs(line) +
+        (index === project.lines.length - 1 ? 0 : (line.promptAudio?.durationMs ?? 0)) +
+        (index === project.lines.length - 1 ? 0 : line.pauseAfterMs);
       return start;
     });
   }, [project]);
@@ -107,16 +111,31 @@ export function TimelineDock({
       });
     }
     project.lines.forEach((line, index) => {
+      const isLast = index === project.lines.length - 1;
       result.push({
         id: line.id,
         kind: "line",
         index,
         speaker: project.settings.mode === "single" ? "single" : line.speaker,
-        duration:
-          estimateLineMs(line) +
-          (index === project.lines.length - 1 ? 0 : line.pauseAfterMs),
+        duration: estimateLineMs(line),
         label: line.text || "空白台词",
       });
+      if (!isLast && line.promptAudio) {
+        result.push({
+          id: `cue-${line.id}`,
+          kind: "cue",
+          duration: line.promptAudio.durationMs,
+          label: line.promptAudio.name,
+        });
+      }
+      if (!isLast && line.pauseAfterMs > 0) {
+        result.push({
+          id: `gap-${line.id}`,
+          kind: "gap",
+          duration: line.pauseAfterMs,
+          label: "停顿",
+        });
+      }
     });
     result.push({
       id: "tail",
@@ -202,11 +221,17 @@ export function TimelineDock({
     <section className={cn("sp-timeline", rendering && "is-rendering")}>
       <div className="sp-timeline__head">
         <div className="sp-timeline__title">
-          <span className="sp-timeline__kicker">FULL TRACK · 整轨结构</span>
+          <span className="sp-timeline__kicker">整轨结构</span>
           <div className="sp-timeline__meta">
             <strong>{formatClock(displayDuration)}</strong>
             <span>{project.lines.length} 句</span>
             <span>{project.settings.intro.enabled ? "含前奏" : "无前奏"}</span>
+            {project.lines.some((line, index) => index < project.lines.length - 1 && line.promptAudio) ? (
+              <span>
+                {project.lines.filter((line, index) => index < project.lines.length - 1 && line.promptAudio).length}{" "}
+                段提示音
+              </span>
+            ) : null}
             <span>{exportFormat.toUpperCase()} · 24 kHz</span>
           </div>
         </div>
@@ -330,8 +355,12 @@ export function TimelineDock({
                   <span className="sp-segment__label">
                     {segment.kind === "intro"
                       ? "前奏"
+                      : segment.kind === "cue"
+                        ? "提示"
                       : segment.kind === "tail"
                         ? ""
+                        : segment.kind === "gap"
+                          ? ""
                         : String((segment.index ?? 0) + 1).padStart(2, "0")}
                   </span>
                 </div>

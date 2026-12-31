@@ -217,7 +217,7 @@ export function Inspector({
       <div className="sp-inspector__scroll">
         <div className="sp-inspector__top">
           <div>
-            <span className="sp-inspector__eyebrow">SETTINGS · 本工程</span>
+            <span className="sp-inspector__eyebrow">本工程</span>
             <h2>声音与成品</h2>
           </div>
           <IconButton
@@ -354,7 +354,6 @@ export function Inspector({
                     <strong>女声</strong>
                     <em>{femaleVoice?.locale ?? "—"}</em>
                   </span>
-                  <span className="sp-voice-card__meta">FEMALE</span>
                 </div>
                 <Select
                   value={project.settings.voices.female}
@@ -379,7 +378,6 @@ export function Inspector({
                     <strong>男声</strong>
                     <em>{maleVoice?.locale ?? "—"}</em>
                   </span>
-                  <span className="sp-voice-card__meta">MALE</span>
                 </div>
                 <Select
                   value={project.settings.voices.male}
@@ -405,7 +403,6 @@ export function Inspector({
                   <strong>旁白 / 考试指令</strong>
                   <em>{narratorVoice?.locale ?? "—"} · 放在音乐后或题与题之间</em>
                 </span>
-                <span className="sp-voice-card__meta">NARRATOR</span>
               </div>
               <Select
                 value={project.settings.voices.narrator}
@@ -432,7 +429,6 @@ export function Inspector({
                   <strong>旁白音色</strong>
                   <em>{singleVoice?.locale ?? "—"}</em>
                 </span>
-                <span className="sp-voice-card__meta">NARRATOR</span>
               </div>
               <Select
                 value={project.settings.voices.single}
@@ -844,7 +840,7 @@ export function Inspector({
 
         <div className="sp-inspector__footer">
           <span className="sp-dot is-on" />
-          <span>所有项目、密钥与音频仅保存在本机</span>
+          <span>本机项目</span>
         </div>
       </div>
     </aside>

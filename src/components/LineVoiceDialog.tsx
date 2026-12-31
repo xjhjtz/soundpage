@@ -148,7 +148,7 @@ export function LineVoiceDialog({
       <div className="sp-line-voice">
         <header className="sp-line-voice__header">
           <div>
-            <span className="sp-eyebrow">LINE VOICE · 第 {String(lineIndex + 1).padStart(2, "0")} 句</span>
+            <span className="sp-eyebrow">第 {String(lineIndex + 1).padStart(2, "0")} 句</span>
             <h2 id="line-voice-title">本句声音</h2>
             <p>默认跟随项目。也可以给这一句单独换供应商、模型和音色，不影响其他句子。</p>
           </div>

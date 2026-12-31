@@ -33,6 +33,7 @@ import {
   mockDuplicateProject,
   mockGithubContributors,
   mockImportMusic,
+  mockImportPromptAudio,
   mockListProviderModels,
   mockOnRenderProgress,
   mockPreviewMusic,
@@ -41,6 +42,7 @@ import {
   mockSaveSettings,
   mockSynthesizeLine,
   mockTranscribe,
+  mockAiFormatText,
 } from "./mock";
 
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -159,6 +161,14 @@ export async function importIntroMusic(
   return invoke<ImportedMusic>("import_intro_music", { projectId, sourcePath });
 }
 
+export async function importPromptAudio(
+  projectId: string,
+  sourcePath: string,
+): Promise<ImportedMusic> {
+  if (!isDesktop) return mockImportPromptAudio(sourcePath);
+  return invoke<ImportedMusic>("import_prompt_audio", { projectId, sourcePath });
+}
+
 export async function transcribeRecording(
   providerId: string,
   path: string,
@@ -170,6 +180,19 @@ export async function transcribeRecording(
     path,
     model: model ?? null,
   });
+}
+
+/**
+ * Optional AI fallback for a line the local formatter could not decide.
+ * The provider key stays in the local settings store and is read in Rust.
+ */
+export async function aiFormatText(
+  text: string,
+  providerId: string,
+  model: string,
+): Promise<string> {
+  if (!isDesktop) return mockAiFormatText(text, providerId, model);
+  return invoke<string>("ai_format_text", { text, providerId, model });
 }
 
 export function audioUrl(path: string | null | undefined): string {
@@ -219,11 +242,11 @@ export async function listProviderModels(
 }
 
 export async function appVersion(): Promise<string> {
-  if (!isDesktop) return "0.5.0";
+  if (!isDesktop) return "0.6.0";
   try {
     return await getVersion();
   } catch {
-    return "0.5.0";
+    return "0.6.0";
   }
 }
 

@@ -236,6 +236,8 @@ pub fn silence(ms: u32) -> Vec<f32> {
 
 pub struct ComposeLine<'a> {
     pub samples: &'a [f32],
+    /// Optional prompt clip placed right after the line and before its pause.
+    pub prompt: Option<&'a [f32]>,
     pub pause_after_ms: u32,
 }
 
@@ -280,6 +282,11 @@ pub fn compose(
         + lines.iter().map(|line| line.samples.len()).sum::<usize>()
         + lines
             .iter()
+            .filter_map(|line| line.prompt)
+            .map(|prompt| prompt.len())
+            .sum::<usize>()
+        + lines
+            .iter()
             .map(|line| silence(line.pause_after_ms).len())
             .sum::<usize>()
         + silence(tail_ms).len();
@@ -289,6 +296,9 @@ pub fn compose(
     }
     for line in lines {
         out.extend_from_slice(line.samples);
+        if let Some(prompt) = line.prompt {
+            out.extend_from_slice(prompt);
+        }
         out.extend(std::iter::repeat_n(0.0, silence(line.pause_after_ms).len()));
     }
     out.extend(std::iter::repeat_n(0.0, silence(tail_ms).len()));
@@ -296,6 +306,19 @@ pub fn compose(
         normalize_peak(&mut out, 0.89);
     }
     out
+}
+
+/// Decode an imported prompt clip and apply its trim gain with short fades at
+/// both edges so concatenation never clicks. The decoded samples are already
+/// at the mix sample rate because `read_audio_file` resamples them.
+pub fn read_prompt_audio(path: &str, gain_db: f32) -> Result<Vec<f32>, String> {
+    let mut samples = read_audio_file(path)?;
+    let gain = 10f32.powf(gain_db.clamp(-24.0, 12.0) / 20.0);
+    for sample in &mut samples {
+        *sample *= gain;
+    }
+    apply_fades(&mut samples, 6, 12);
+    Ok(samples)
 }
 
 pub fn normalize_peak(samples: &mut [f32], target: f32) {
@@ -546,5 +569,43 @@ mod tests {
     fn edge_trim_keeps_digital_silence_untouched() {
         let samples = silence(1500);
         assert_eq!(detect_edge_trim(&samples), (0, 0));
+    }
+
+    #[test]
+    fn compose_places_prompt_between_line_and_pause() {
+        let line = [0.25_f32; 100];
+        let prompt = [0.5_f32; 40];
+        let result = compose(
+            &[ComposeLine {
+                samples: &line,
+                prompt: Some(&prompt),
+                pause_after_ms: 0,
+            }],
+            None,
+            0,
+            false,
+        );
+        assert_eq!(result.len(), 140);
+        assert!(result[..100].iter().all(|sample| *sample == 0.25));
+        assert!(result[100..140].iter().all(|sample| *sample == 0.5));
+    }
+
+    #[test]
+    fn compose_reserves_the_pause_after_a_prompt() {
+        let line = [0.25_f32; 100];
+        let prompt = [0.5_f32; 40];
+        let result = compose(
+            &[ComposeLine {
+                samples: &line,
+                prompt: Some(&prompt),
+                pause_after_ms: 10,
+            }],
+            None,
+            0,
+            false,
+        );
+        let pause_len = silence(10).len();
+        assert_eq!(result.len(), 100 + 40 + pause_len);
+        assert!(result[140..].iter().all(|sample| *sample == 0.0));
     }
 }

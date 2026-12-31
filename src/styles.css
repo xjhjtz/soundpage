@@ -7436,3 +7436,798 @@ html.is-theme-transitioning::view-transition-new(root) {
     background: var(--canvas-deep);
   }
 }
+
+/* ═════════════════════════ v0.6 · light / dark themes, prompts, text formatting ═════════════════════════ */
+
+/* Classic keeps its warm paper palette. Light and dark share the same layout
+   and control geometry with neutral surfaces, rounded corners and one
+   restrained indigo accent for interactive / status emphasis. Only semantic
+   errors use red. */
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f5f5f6;
+  --canvas-deep: #eaeaea;
+  --canvas-soft: #fafafa;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eeeef0;
+  --ink: #18181b;
+  --ink-soft: #3f3f46;
+  --muted: #6f6f78;
+  --muted-2: #9b9ba3;
+  --line: #e5e5e8;
+  --line-strong: #c8c8cf;
+  --accent: #2f5fe0;
+  --accent-deep: #2146ad;
+  --accent-soft: #e9efff;
+  --female-ink: #9c2f54;
+  --female-soft: #fbe2eb;
+  --rgb-female: 196, 63, 107;
+  --pine: #178468;
+  --pine-soft: #dcf3ea;
+  --slate: #4a67ac;
+  --slate-soft: #e7edfb;
+  --amber: #a66a18;
+  --amber-soft: #fbefd9;
+  --rail: #18181b;
+  --rail-soft: #27272a;
+  --rail-ink: #fafafa;
+  --rail-muted: #a1a1aa;
+  --danger: #b42318;
+  --ok: #1c8f70;
+  --on-accent: #ffffff;
+  --on-pine: #ffffff;
+  --on-danger: #ffffff;
+  --danger-deep: #7a1a12;
+  --narrator-ink: #7a571b;
+  --narrator-bg: #f9ecd2;
+  --amber-ink: #7a5315;
+  --panel-muted: #fafafa;
+  --button-primary-bg: #2f5fe0;
+  --button-primary-ink: #ffffff;
+  --button-primary-hover: #2146ad;
+
+  --rgb-canvas: 245, 245, 246;
+  --rgb-canvas-deep: 234, 234, 234;
+  --rgb-canvas-soft: 250, 250, 250;
+  --rgb-surface: 255, 255, 255;
+  --rgb-surface-raised: 255, 255, 255;
+  --rgb-surface-sunken: 238, 238, 240;
+  --rgb-ink: 24, 24, 27;
+  --rgb-ink-soft: 63, 63, 70;
+  --rgb-muted: 111, 111, 120;
+  --rgb-muted-2: 155, 155, 163;
+  --rgb-line: 229, 229, 232;
+  --rgb-line-strong: 200, 200, 207;
+  --rgb-accent: 47, 95, 224;
+  --rgb-accent-deep: 33, 70, 173;
+  --rgb-accent-soft: 233, 239, 255;
+  --rgb-pine: 23, 132, 104;
+  --rgb-pine-soft: 234, 238, 247;
+  --rgb-slate: 74, 103, 172;
+  --rgb-slate-soft: 234, 238, 247;
+  --rgb-amber: 166, 106, 24;
+  --rgb-amber-soft: 238, 240, 246;
+  --rgb-danger: 180, 35, 24;
+  --rgb-ink-warm: 116, 129, 156;
+  --rgb-scroll: 130, 130, 140;
+  --rgb-ok: 28, 143, 112;
+  --shadow-card: 0 1px 2px rgba(18, 18, 24, 0.04), 0 16px 38px -24px rgba(18, 18, 24, 0.18);
+  --shadow-dialog: 0 38px 110px -36px rgba(15, 15, 22, 0.3), 0 10px 30px -18px rgba(15, 15, 22, 0.16);
+
+  --sidebar: #f1f1f4;
+  --sidebar-ink: #18181b;
+  --sidebar-muted: #6f6f78;
+  --sidebar-line: rgba(0, 0, 0, 0.07);
+  --sidebar-border: rgba(0, 0, 0, 0.05);
+  --sidebar-tint-1: rgba(0, 0, 0, 0.035);
+  --sidebar-tint-2: rgba(0, 0, 0, 0.06);
+  --sidebar-tint-3: rgba(0, 0, 0, 0.09);
+  --sidebar-chip: rgba(255, 255, 255, 0.6);
+  --sidebar-chip-border: rgba(0, 0, 0, 0.07);
+  --sidebar-grain: rgba(0, 0, 0, 0.022);
+  --sidebar-ink-soft: rgba(24, 24, 27, 0.86);
+  --sidebar-ink-mid: rgba(24, 24, 27, 0.8);
+  --sidebar-ink-nav: rgba(24, 24, 27, 0.68);
+  --sidebar-faint: #9b9ba3;
+  --sidebar-ok: #1c8f70;
+  --sidebar-dirty: #52525b;
+  --sidebar-saving: #71717a;
+  --sidebar-spine-pine: #8b93a8;
+  --sidebar-spine-slate: #8b93a8;
+  --sidebar-spine-amber: #8b93a8;
+  --sidebar-stamp-bg: #18181b;
+  --sidebar-stamp-ink: #ffffff;
+
+  --tl-bg: #ffffff;
+  --tl-ink: #18181b;
+  --tl-muted: #71717a;
+  --tl-muted-2: #86868f;
+  --tl-faint: #9a9aa3;
+  --tl-label: #3f3f46;
+  --tl-cancel: #3f3f46;
+  --tl-ready: #1b6a57;
+  --tl-hairline: rgba(0, 0, 0, 0.1);
+  --tl-hairline-strong: rgba(0, 0, 0, 0.2);
+  --tl-hover-bg: rgba(47, 95, 224, 0.06);
+  --tl-hover-border: rgba(47, 95, 224, 0.16);
+  --tl-track: #f1f1f3;
+  --tl-track-border: rgba(0, 0, 0, 0.05);
+  --tl-intro-a: #dbdde2;
+  --tl-intro-b: #cbced6;
+  --tl-female: #f4d0dd;
+  --tl-male: #c5eadc;
+  --tl-single: #cfdaf4;
+  --tl-narrator: #f2e1be;
+  --tl-tail: #eff0f2;
+  --tl-segment-ink: #27272a;
+  --tl-intro-ink: #27272a;
+  --tl-playhead: #2146ad;
+  --tl-playhead-glow: rgba(47, 95, 224, 0.3);
+  --tl-render-fill: rgba(47, 95, 224, 0.1);
+  --tl-ticks: #86868f;
+  --tl-side: #86868f;
+  --tl-time: #3f3f46;
+  --tl-note: #86868f;
+  --tl-play-disabled-bg: #e4e4e7;
+  --tl-play-disabled-ink: #9b9ba3;
+  --tl-play-hover: #2146ad;
+  --tl-progress: #2f5fe0;
+  --tl-progress-glow: rgba(47, 95, 224, 0.35);
+  --tl-progress-ink: #ffffff;
+  --tl-current-underline: rgba(47, 95, 224, 0.35);
+  --tl-shadow: 0 12px 28px -22px rgba(0, 0, 0, 0.25), 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+  --tl-inset: rgba(255, 255, 255, 0.7);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0b0b0d;
+  --canvas-deep: #050506;
+  --canvas-soft: #121214;
+  --surface: #17171a;
+  --surface-raised: #212124;
+  --surface-sunken: #0f0f11;
+  --ink: #f5f5f7;
+  --ink-soft: #d4d4d8;
+  --muted: #a1a1aa;
+  --muted-2: #73737c;
+  --line: #2a2a2f;
+  --line-strong: #404046;
+  --accent: #82a0ff;
+  --accent-deep: #a9bcff;
+  --accent-soft: #202a45;
+  --female-ink: #f1a6bd;
+  --female-soft: #3a202d;
+  --rgb-female: 224, 120, 150;
+  --pine: #62d5aa;
+  --pine-soft: #17382f;
+  --slate: #94b0f0;
+  --slate-soft: #202d47;
+  --amber: #e0ac58;
+  --amber-soft: #302718;
+  --rail: #0f0f11;
+  --rail-soft: #1d1d20;
+  --rail-ink: #fafafa;
+  --rail-muted: #8b8b94;
+  --danger: #f87171;
+  --ok: #65d6ad;
+  --on-accent: #0a1020;
+  --on-pine: #0a1020;
+  --on-danger: #1b0b0b;
+  --danger-deep: #fca5a5;
+  --narrator-ink: #f0d18e;
+  --narrator-bg: #3a2f1e;
+  --amber-ink: #e5bc77;
+  --panel-muted: #111113;
+  --button-primary-bg: #82a0ff;
+  --button-primary-ink: #0a1020;
+  --button-primary-hover: #a9bcff;
+
+  --rgb-canvas: 11, 11, 13;
+  --rgb-canvas-deep: 5, 5, 6;
+  --rgb-canvas-soft: 18, 18, 20;
+  --rgb-surface: 23, 23, 26;
+  --rgb-surface-raised: 33, 33, 36;
+  --rgb-surface-sunken: 15, 15, 17;
+  --rgb-ink: 245, 245, 247;
+  --rgb-ink-soft: 212, 212, 216;
+  --rgb-muted: 161, 161, 170;
+  --rgb-muted-2: 115, 115, 124;
+  --rgb-line: 42, 42, 47;
+  --rgb-line-strong: 64, 64, 70;
+  --rgb-accent: 130, 160, 255;
+  --rgb-accent-deep: 169, 188, 255;
+  --rgb-accent-soft: 32, 42, 69;
+  --rgb-pine: 98, 213, 170;
+  --rgb-pine-soft: 34, 39, 51;
+  --rgb-slate: 148, 176, 240;
+  --rgb-slate-soft: 34, 39, 51;
+  --rgb-amber: 224, 172, 88;
+  --rgb-amber-soft: 36, 39, 49;
+  --rgb-danger: 248, 113, 113;
+  --rgb-ink-warm: 161, 166, 182;
+  --rgb-scroll: 120, 120, 128;
+  --rgb-ok: 101, 214, 173;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 20px 44px -24px rgba(0, 0, 0, 0.72);
+  --shadow-dialog: 0 36px 110px -30px rgba(0, 0, 0, 0.86), 0 10px 30px -18px rgba(0, 0, 0, 0.56);
+
+  --sidebar: #0d0d0f;
+  --sidebar-ink: #f5f5f7;
+  --sidebar-muted: #8b8b94;
+  --sidebar-line: rgba(255, 255, 255, 0.07);
+  --sidebar-border: rgba(255, 255, 255, 0.04);
+  --sidebar-tint-1: rgba(255, 255, 255, 0.045);
+  --sidebar-tint-2: rgba(255, 255, 255, 0.08);
+  --sidebar-tint-3: rgba(255, 255, 255, 0.11);
+  --sidebar-chip: rgba(255, 255, 255, 0.04);
+  --sidebar-chip-border: rgba(255, 255, 255, 0.06);
+  --sidebar-grain: rgba(255, 255, 255, 0.03);
+  --sidebar-ink-soft: rgba(250, 250, 250, 0.86);
+  --sidebar-ink-mid: rgba(250, 250, 250, 0.8);
+  --sidebar-ink-nav: rgba(250, 250, 250, 0.68);
+  --sidebar-faint: #6e6e78;
+  --sidebar-ok: #65d6ad;
+  --sidebar-dirty: #a1a1aa;
+  --sidebar-saving: #8b8b94;
+  --sidebar-spine-pine: #8b8b94;
+  --sidebar-spine-slate: #8b8b94;
+  --sidebar-spine-amber: #8b8b94;
+  --sidebar-stamp-bg: #fafafa;
+  --sidebar-stamp-ink: #111113;
+
+  --tl-bg: #121214;
+  --tl-ink: #f5f5f7;
+  --tl-muted: #a1a1aa;
+  --tl-muted-2: #8b8b94;
+  --tl-faint: #71717a;
+  --tl-label: #f5f5f7;
+  --tl-cancel: #f5f5f7;
+  --tl-ready: #87dbc0;
+  --tl-hairline: rgba(255, 255, 255, 0.1);
+  --tl-hairline-strong: rgba(255, 255, 255, 0.22);
+  --tl-hover-bg: rgba(130, 160, 255, 0.08);
+  --tl-hover-border: rgba(130, 160, 255, 0.16);
+  --tl-track: #08080a;
+  --tl-track-border: rgba(255, 255, 255, 0.06);
+  --tl-intro-a: #35363d;
+  --tl-intro-b: #292a30;
+  --tl-female: #8c3f5c;
+  --tl-male: #1f6f5f;
+  --tl-single: #435c91;
+  --tl-narrator: #775b29;
+  --tl-tail: #1b1b1f;
+  --tl-segment-ink: rgba(250, 250, 252, 0.95);
+  --tl-intro-ink: #f4f4f5;
+  --tl-playhead: #a9bcff;
+  --tl-playhead-glow: rgba(130, 160, 255, 0.4);
+  --tl-render-fill: rgba(130, 160, 255, 0.12);
+  --tl-ticks: #7d7d88;
+  --tl-side: #7d7d88;
+  --tl-time: #d4d4d8;
+  --tl-note: #7d7d88;
+  --tl-play-disabled-bg: #242428;
+  --tl-play-disabled-ink: #6e6e78;
+  --tl-play-hover: #a9bcff;
+  --tl-progress: #82a0ff;
+  --tl-progress-glow: rgba(130, 160, 255, 0.5);
+  --tl-progress-ink: #081021;
+  --tl-current-underline: rgba(169, 188, 255, 0.55);
+  --tl-shadow: 0 14px 34px -20px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+  --tl-inset: rgba(255, 255, 255, 0.045);
+}
+
+/* Decorative top strips are gone in every theme. The thin left active-line
+   marker stays because it helps locate the focused sentence. */
+.sp-project-card::before,
+.sp-line.is-drag-over::before {
+  display: none !important;
+}
+.sp-voice-card.is-female,
+.sp-voice-card.is-male,
+.sp-voice-card.is-single,
+.sp-voice-card.is-narrator {
+  border-top: 1px solid var(--line) !important;
+}
+.sp-line.is-drag-over {
+  box-shadow: none;
+}
+
+/* Monochrome uses rounded, sans-serif geometry while keeping the exact same
+   layout, hierarchy and control positions as the classic theme. */
+:is([data-theme="light"], [data-theme="dark"]) .sp-button {
+  border-radius: 12px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-button--sm {
+  border-radius: 10px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-icon-button {
+  border-radius: 11px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-icon-button--sm {
+  border-radius: 9px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-segmented {
+  border-radius: 14px;
+  border-color: var(--line);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-segmented__item,
+:is([data-theme="light"], [data-theme="dark"]) .sp-segmented__thumb {
+  border-radius: 10px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-input,
+:is([data-theme="light"], [data-theme="dark"]) .sp-select select {
+  border-radius: 12px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-textarea {
+  border-radius: 14px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-dialog {
+  border-radius: 24px;
+  border-color: var(--line);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-project-card {
+  min-height: 276px;
+  padding: 18px 20px 16px;
+  border-radius: 22px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-project-card.is-new {
+  border-radius: 22px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-project-card__body h2 {
+  letter-spacing: -0.035em;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-search {
+  height: 36px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-library__stats {
+  border-color: var(--line);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings-pane {
+  border-radius: 24px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings-nav__item,
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings-nav__thumb {
+  border-radius: 16px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings-nav__icon {
+  border-radius: 11px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-theme-card {
+  border-radius: 22px;
+  padding: 12px 12px 15px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-theme-preview {
+  border-radius: 15px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-theme-preview__mark {
+  border-radius: 6px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-theme-preview__row {
+  border-radius: 9px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings__provider,
+:is([data-theme="light"], [data-theme="dark"]) .sp-provider-card,
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings__no-key,
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings__note {
+  border-radius: 14px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-intro-clip {
+  border-radius: 18px;
+  box-shadow: none;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-line {
+  border-radius: 16px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-line.is-active {
+  box-shadow: none;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-gap__panel-inner {
+  border-radius: 16px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-timeline {
+  border-radius: 20px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-timeline__track {
+  border-radius: 10px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-segment {
+  border-radius: 6px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card {
+  border-radius: 14px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-provider-chip,
+:is([data-theme="light"], [data-theme="dark"]) .sp-project-item {
+  border-radius: 12px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-brand__cn,
+:is([data-theme="light"], [data-theme="dark"]) .sp-library__title-block h1,
+:is([data-theme="light"], [data-theme="dark"]) .sp-settings-page__title-block h1,
+:is([data-theme="light"], [data-theme="dark"]) .sp-project-heading__main h1,
+:is([data-theme="light"], [data-theme="dark"]) .sp-about__brand h1 {
+  font-family: var(--font-sans);
+  font-weight: 620;
+  letter-spacing: -0.04em;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-brand__cn {
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+/* Optional prompt clip between a line and its pause. */
+.sp-prompt-clip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 0 1px 53px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(var(--rgb-surface), 0.72);
+}
+.sp-prompt-clip__icon {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+}
+.sp-prompt-clip__play {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink);
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
+}
+.sp-prompt-clip__play:hover {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+.sp-prompt-clip__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.sp-prompt-clip__copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  font-weight: 560;
+}
+.sp-prompt-clip__copy em {
+  color: var(--muted-2);
+  font-size: 8.5px;
+  font-style: normal;
+}
+.sp-prompt-clip__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 8.5px;
+  transition: color 0.16s, background 0.16s;
+}
+.sp-prompt-clip__action:hover {
+  color: var(--ink);
+  background: rgba(var(--rgb-ink), 0.06);
+}
+.sp-prompt-clip__action.is-icon {
+  width: 24px;
+  padding: 0;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-prompt-clip {
+  border-radius: 16px;
+  background: var(--surface);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-prompt-clip__icon {
+  border-radius: 9px;
+}
+.sp-gap__insert {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 8.5px;
+  white-space: nowrap;
+  transition: color 0.16s, border-color 0.16s, background 0.16s;
+}
+.sp-gap__insert:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+  background: var(--surface);
+}
+.sp-line__formatting {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 8px;
+}
+
+/* Timeline cue blocks are visible in the structure strip and stay monochrome
+   in the black / white themes. */
+.sp-segment.is-cue {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+}
+.sp-segment.is-cue .sp-segment__label {
+  color: var(--on-accent);
+}
+.sp-segment.is-gap {
+  background: var(--tl-track);
+  border: 1px dashed var(--tl-hairline);
+  opacity: 0.7;
+}
+
+/* Settings · text formatting */
+.sp-format-pane {
+  overflow-y: auto;
+}
+.sp-format-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px 22px;
+}
+.sp-format-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--canvas-soft);
+}
+.sp-format-card.is-on {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+.sp-format-card .sp-toggle-row__label {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 560;
+}
+.sp-format-card .sp-toggle-row__desc {
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.55;
+}
+.sp-format-example {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+}
+.sp-format-example__label {
+  color: var(--muted-2);
+  font-size: 8.5px;
+  min-width: 48px;
+}
+.sp-format-example code {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+.sp-format-example svg {
+  color: var(--muted-2);
+}
+.sp-format-example strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 560;
+}
+.sp-format-card__head h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sp-format-card__head p {
+  max-width: 640px;
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.65;
+}
+.sp-format-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sp-format-ai.is-muted {
+  opacity: 0.55;
+}
+.sp-format-ai__status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.sp-format-ai__status svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--ink);
+}
+.sp-format-pane .sp-settings__footer {
+  margin-top: auto;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-format-card {
+  border-radius: 20px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-format-example {
+  border-radius: 15px;
+  background: var(--canvas-soft);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-format-pane .sp-settings__footer {
+  border-radius: 18px 18px 24px 24px;
+}
+
+/* Remaining functional surfaces that used fixed warm / accent colours are
+   monochrome in the light and dark themes as well. */
+:is([data-theme="light"], [data-theme="dark"]) .sp-toast__icon {
+  color: var(--rail-ink);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-toast.is-error .sp-toast__icon {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--rail-ink);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-toast {
+  border-radius: 14px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-prompt-box {
+  border-radius: 18px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-prompt-box__bar {
+  color: var(--rail-muted);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-prompt-box pre {
+  color: var(--rail-ink);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-timeline__render-head {
+  box-shadow: 0 0 0 1px rgba(var(--rgb-ink), 0.12), 0 0 10px rgba(var(--rgb-ink), 0.22);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-segment.is-generating {
+  box-shadow: inset 0 0 0 1px rgba(var(--rgb-ink), 0.22);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__wave {
+  border-color: var(--line);
+  border-radius: 16px;
+  background: var(--surface-sunken);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__bars i {
+  background: var(--accent);
+  border-radius: 3px;
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__shade {
+  background: rgba(var(--rgb-canvas-deep), 0.78);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__shade.is-start {
+  border-right-color: var(--accent);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__shade.is-end {
+  border-left-color: var(--accent);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__handle::before {
+  background: var(--accent);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__handle > span {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--rgb-accent), 0.16);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__handle.is-active > span {
+  background: var(--accent-deep);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-trim__wave-state {
+  color: var(--muted);
+}
+
+/* Functional colour is kept separate from decoration. Speaker roles stay
+   readable in every theme: rose = female, mint/teal = male, gold = narrator,
+   slate blue = single voice. Red / green are reserved for status. */
+:is([data-theme="light"], [data-theme="dark"]) .sp-speaker.is-female .sp-speaker__token,
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-female .sp-voice-card__token,
+:is([data-theme="light"], [data-theme="dark"]) .sp-import-preview__token.is-female,
+:is([data-theme="light"], [data-theme="dark"]) .sp-line-voice__token.is-female {
+  color: var(--female-ink);
+  background: var(--female-soft);
+  border-color: rgba(var(--rgb-female), 0.22);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-speaker.is-male .sp-speaker__token,
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-male .sp-voice-card__token,
+:is([data-theme="light"], [data-theme="dark"]) .sp-import-preview__token.is-male,
+:is([data-theme="light"], [data-theme="dark"]) .sp-line-voice__token.is-male {
+  color: var(--pine);
+  background: var(--pine-soft);
+  border-color: rgba(var(--rgb-pine), 0.22);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-speaker.is-narrator .sp-speaker__token,
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-narrator .sp-voice-card__token,
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-narrator .sp-voice-card__token,
+:is([data-theme="light"], [data-theme="dark"]) .sp-import-preview__token.is-narrator,
+:is([data-theme="light"], [data-theme="dark"]) .sp-line-voice__token.is-narrator {
+  color: var(--narrator-ink);
+  background: var(--narrator-bg);
+  border-color: rgba(var(--rgb-amber), 0.24);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-speaker.is-narrator .sp-speaker__token {
+  color: var(--narrator-ink);
+  background: var(--narrator-bg);
+  border-color: rgba(var(--rgb-amber), 0.24);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-single .sp-voice-card__token {
+  color: var(--slate);
+  background: var(--slate-soft);
+  border-color: rgba(var(--rgb-slate), 0.22);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-speaker.is-female .sp-speaker__role {
+  color: var(--female-ink);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-speaker.is-male .sp-speaker__role {
+  color: var(--pine);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-speaker.is-narrator .sp-speaker__role {
+  color: var(--narrator-ink);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-female {
+  background: linear-gradient(180deg, rgba(var(--rgb-female), 0.07), transparent 58%), var(--surface);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-male {
+  background: linear-gradient(180deg, rgba(var(--rgb-pine), 0.075), transparent 58%), var(--surface);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-voice-card.is-narrator {
+  background: linear-gradient(180deg, rgba(var(--rgb-amber), 0.07), transparent 58%), var(--surface);
+}
+:is([data-theme="light"], [data-theme="dark"]) .sp-new__accents {
+  display: none;
+}
+
+/* Ready = green, blocked / off = red. Warning / unsaved stays amber. */
+.sp-dot.is-on {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(var(--rgb-ok), 0.14);
+}
+.sp-dot.is-off {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px rgba(var(--rgb-danger), 0.12);
+}
+.sp-save-pill.is-error .sp-dot.is-off {
+  background: var(--danger);
+}
+.sp-about__update-state.is-error .sp-dot.is-off,
+.sp-transcribe-provider .sp-dot.is-off {
+  background: var(--danger);
+}

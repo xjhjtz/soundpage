@@ -107,6 +107,16 @@ pub struct LineAudio {
     pub voice_id: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PromptAudio {
+    /// Project-owned copy under the project's assets folder.
+    pub path: String,
+    pub name: String,
+    pub duration_ms: u32,
+    pub gain_db: f32,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SsmlTag {
@@ -148,6 +158,9 @@ pub struct Line {
     pub trim_manual: bool,
     #[serde(default)]
     pub ssml: Vec<SsmlTag>,
+    /// Optional prompt clip played after this line and before its pause.
+    #[serde(default)]
+    pub prompt_audio: Option<PromptAudio>,
 }
 
 fn default_narrator_voice() -> String {
@@ -309,6 +322,30 @@ pub struct AppSettings {
     pub last_project_id: Option<String>,
     #[serde(default)]
     pub theme: Theme,
+    #[serde(default)]
+    pub formatting: FormattingSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FormattingSettings {
+    /// Off for new and migrated installs until the user opts in.
+    pub enabled: bool,
+    /// Only ask AI when local rules cannot explain a word.
+    pub ai_fallback: bool,
+    pub ai_provider_id: String,
+    pub ai_model: String,
+}
+
+impl Default for FormattingSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            ai_fallback: true,
+            ai_provider_id: "deepseek".into(),
+            ai_model: "deepseek-chat".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -334,6 +371,9 @@ pub struct ModelList {
     /// "tts" or "asr" — which kind of model this list is for.
     #[serde(default)]
     pub purpose: String,
+    /// Built-in models appended because the provider's /models omitted them.
+    #[serde(default)]
+    pub builtin_added: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -469,6 +509,7 @@ fn line(speaker: Speaker, text: &str, pause_after_ms: u32) -> Line {
         trim_end_ms: 0,
         trim_manual: false,
         ssml: Vec::new(),
+        prompt_audio: None,
     }
 }
 
@@ -723,9 +764,9 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
         },
         ProviderInfo {
             id: "mimo".into(),
-            name: "小米 MiMo TTS".into(),
+            name: "小米 MiMo".into(),
             short_name: "MIMO".into(),
-            description: "MiMo-V2.5-TTS，支持自然语言风格控制，英文音色自然。".into(),
+            description: "MiMo-V2.5 TTS 与 ASR，可合成英文音色，也可把录音转成文字。".into(),
             requires_key: true,
             supports_asr: true,
             default_base_url: "https://api.xiaomimimo.com/v1".into(),
@@ -741,14 +782,13 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
                 voice("Dean", "Dean · 英文男声", "male", "en-US"),
                 voice("苏打", "苏打 · 中文男声", "male", "zh-CN"),
             ],
-            note: "请求走 OpenAI 兼容的 chat/completions，音频在 message.audio.data 中返回。"
-                .into(),
+            note: "TTS 走 chat/completions；ASR 也使用 chat/completions 的内联音频格式。".into(),
         },
         ProviderInfo {
             id: "deepseek".into(),
             name: "DeepSeek TTS".into(),
             short_name: "DEEPSEEK".into(),
-            description: "DeepSeek 官方工具 TTS，直接返回 WAV，音色极简。".into(),
+            description: "通过 DeepSeek 官方工具接口合成 WAV。".into(),
             requires_key: true,
             supports_asr: false,
             default_base_url: "https://api.deepseek.com".into(),
@@ -809,7 +849,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
             id: "qwen".into(),
             name: "通义 Qwen TTS / ASR".into(),
             short_name: "QWEN".into(),
-            description: "Qwen-Audio-3.1-TTS（SpeechSynthesizer 端点）与 Qwen3-TTS Flash，可合成，也可从录音转写脚本。".into(),
+            description: "Qwen-Audio-3.1 与 Qwen3-TTS；同一把密钥也用于 Qwen3-ASR 录音转写。".into(),
             requires_key: true,
             supports_asr: true,
             default_base_url: "https://dashscope.aliyuncs.com".into(),
@@ -841,7 +881,7 @@ pub fn provider_catalog() -> Vec<ProviderInfo> {
                 voice("Ethan", "Ethan · 英文/中文", "male", "multi"),
                 voice("Dylan", "Dylan · 英文/中文", "male", "multi"),
             ],
-            note: "qwen-audio-3.1 使用 workspace 专属域名 + /api/v1/services/audio/tts/SpeechSynthesizer；旧 qwen3-tts-flash 走 multimodal-generation。".into(),
+            note: "qwen-audio-3.1 需要 workspace 专属域名；填根地址、/api/v1 或兼容模式地址均可，接口路径会自动补齐。qwen3-asr-flash 走兼容模式。".into(),
         },
         ProviderInfo {
             id: "glm".into(),

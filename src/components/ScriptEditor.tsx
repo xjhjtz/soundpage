@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowDown,
   ArrowUp,
+  AudioLines,
   Bold,
   BookOpen,
   Check,
@@ -20,6 +21,7 @@ import {
   SlidersHorizontal,
   Timer,
   Trash2,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, ScriptLine, Speaker, SsmlTag } from "../lib/types";
@@ -46,6 +48,12 @@ interface ScriptEditorProps {
   onPreviewIntro: () => void;
   onEditIntro: () => void;
   onSetAllPauses: (ms: number) => void;
+  formattingLineId: string | null;
+  previewingPromptId: string | null;
+  onFormatLine: (id: string) => void;
+  onPickPrompt: (id: string) => void;
+  onPreviewPrompt: (id: string) => void;
+  onRemovePrompt: (id: string) => void;
 }
 
 function secondsLabel(ms: number) {
@@ -252,6 +260,8 @@ function GapControl({
   onToggle,
   onChange,
   onApplyAll,
+  hasPrompt,
+  onPickPrompt,
 }: {
   before: number;
   after: number;
@@ -260,6 +270,8 @@ function GapControl({
   onToggle: () => void;
   onChange: (value: number) => void;
   onApplyAll: (value: number) => void;
+  hasPrompt: boolean;
+  onPickPrompt: () => void;
 }) {
   return (
     <div className={cn("sp-gap", open && "is-open")}>
@@ -276,6 +288,17 @@ function GapControl({
           <ChevronDown size={11} className={open ? "is-rotated" : ""} />
         </button>
         <span className="sp-gap__line" />
+        {!hasPrompt ? (
+          <button
+            type="button"
+            className="sp-gap__insert"
+            onClick={onPickPrompt}
+            title="在这句台词之后插入一段提示音频"
+          >
+            <AudioLines size={11} />
+            提示音频
+          </button>
+        ) : null}
       </div>
       <AnimatePresence initial={false}>
         {open ? (
@@ -339,6 +362,59 @@ function GapControl({
   );
 }
 
+function PromptClip({
+  line,
+  previewing,
+  onPreview,
+  onReplace,
+  onRemove,
+}: {
+  line: ScriptLine;
+  previewing: boolean;
+  onPreview: () => void;
+  onReplace: () => void;
+  onRemove: () => void;
+}) {
+  const prompt = line.promptAudio;
+  if (!prompt) return null;
+  return (
+    <div className="sp-prompt-clip">
+      <span className="sp-prompt-clip__icon">
+        <AudioLines size={14} />
+      </span>
+      <button
+        type="button"
+        className="sp-prompt-clip__play"
+        onClick={onPreview}
+        title={previewing ? "停止试听提示音频" : "试听提示音频"}
+        aria-label={previewing ? `停止试听提示音频 ${prompt.name}` : `试听提示音频 ${prompt.name}`}
+      >
+        {previewing ? (
+          <Pause size={11} fill="currentColor" />
+        ) : (
+          <Play size={11} fill="currentColor" />
+        )}
+      </button>
+      <span className="sp-prompt-clip__copy">
+        <strong>{prompt.name}</strong>
+        <em>提示音频 · {formatDuration(prompt.durationMs)}</em>
+      </span>
+      <button type="button" className="sp-prompt-clip__action" onClick={onReplace}>
+        <RefreshCw size={11} /> 更换
+      </button>
+      <button
+        type="button"
+        className="sp-prompt-clip__action is-icon"
+        onClick={onRemove}
+        title="移除提示音频"
+        aria-label="移除提示音频"
+      >
+        <X size={13} />
+      </button>
+    </div>
+  );
+}
+
 export function ScriptEditor({
   project,
   activeLineId,
@@ -357,6 +433,12 @@ export function ScriptEditor({
   onPreviewIntro,
   onEditIntro,
   onSetAllPauses,
+  formattingLineId,
+  previewingPromptId,
+  onFormatLine,
+  onPickPrompt,
+  onPreviewPrompt,
+  onRemovePrompt,
 }: ScriptEditorProps) {
   const [openGapId, setOpenGapId] = useState<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -465,7 +547,7 @@ export function ScriptEditor({
           <Play size={13} fill="currentColor" strokeWidth={1.5} />
         </button>
         <div className="sp-intro-clip__body">
-          <span className="sp-intro-clip__kicker">COLD OPEN · 听力前音乐</span>
+          <span className="sp-intro-clip__kicker">前奏</span>
           <span className="sp-intro-clip__name">
             {intro.enabled ? intro.name : "未添加前奏"}
           </span>
@@ -571,6 +653,7 @@ export function ScriptEditor({
                     }
                     aria-label={`第 ${index + 1} 句台词`}
                     onFocus={() => onActivateLine(line.id)}
+                    onBlur={() => onFormatLine(line.id)}
                     onChange={(event) => {
                       resizeTextarea(event.currentTarget);
                       onUpdateLine(line.id, { text: event.target.value });
@@ -662,6 +745,14 @@ export function ScriptEditor({
                         </span>
                       </>
                     ) : null}
+                    {formattingLineId === line.id ? (
+                      <>
+                        <span className="sp-line__dot" />
+                        <span className="sp-line__formatting">
+                          <LoaderCircle size={10} className="sp-spin" /> 整理中
+                        </span>
+                      </>
+                    ) : null}
                     {hasVoiceOverride ? (
                       <>
                         <span className="sp-line__dot" />
@@ -735,18 +826,31 @@ export function ScriptEditor({
               </motion.div>
 
               {index < project.lines.length - 1 ? (
-                <GapControl
-                  before={index + 1}
-                  after={index + 2}
-                  value={line.pauseAfterMs}
-                  open={openGapId === line.id}
-                  onToggle={() => setOpenGapId(openGapId === line.id ? null : line.id)}
-                  onChange={(value) => onUpdateLine(line.id, { pauseAfterMs: value })}
-                  onApplyAll={(value) => {
-                    onSetAllPauses(value);
-                    setOpenGapId(null);
-                  }}
-                />
+                <>
+                  {line.promptAudio ? (
+                    <PromptClip
+                      line={line}
+                      previewing={previewingPromptId === line.id}
+                      onPreview={() => onPreviewPrompt(line.id)}
+                      onReplace={() => onPickPrompt(line.id)}
+                      onRemove={() => onRemovePrompt(line.id)}
+                    />
+                  ) : null}
+                  <GapControl
+                    before={index + 1}
+                    after={index + 2}
+                    value={line.pauseAfterMs}
+                    open={openGapId === line.id}
+                    onToggle={() => setOpenGapId(openGapId === line.id ? null : line.id)}
+                    onChange={(value) => onUpdateLine(line.id, { pauseAfterMs: value })}
+                    onApplyAll={(value) => {
+                      onSetAllPauses(value);
+                      setOpenGapId(null);
+                    }}
+                    hasPrompt={Boolean(line.promptAudio)}
+                    onPickPrompt={() => onPickPrompt(line.id)}
+                  />
+                </>
               ) : null}
             </div>
           );
@@ -797,4 +901,3 @@ export function ScriptEditor({
     </div>
   );
 }
-

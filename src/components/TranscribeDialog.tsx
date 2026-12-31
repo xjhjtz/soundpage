@@ -8,7 +8,6 @@ import {
   FolderOpen,
   LoaderCircle,
   ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -225,11 +224,10 @@ export function TranscribeDialog({
       <div className="sp-transcribe">
         <header className="sp-transcribe__header">
           <div>
-            <span className="sp-eyebrow">TRANSCRIBE · 录音转写</span>
-            <h2 id="transcribe-title">把录音变成台词</h2>
+            <span className="sp-eyebrow">录音转写</span>
+            <h2 id="transcribe-title">把录音转成台词</h2>
             <p>
-              选择一段已有的英语录音，用 Qwen、MiMo 或 OpenAI 的 ASR 模型识别成句子；
-              校对文字与标点后，再写入当前脚本。
+              选择一段英语录音，识别成文字。写入前可以校对。
             </p>
           </div>
           <button
@@ -249,7 +247,7 @@ export function TranscribeDialog({
               <AlertTriangle size={15} />
               <div>
                 <strong>还没有可用的 ASR 供应商</strong>
-                <span>Qwen、MiMo 与 OpenAI 支持录音转写。先在设置里配置密钥并保存。</span>
+                <span>先在设置里为 Qwen、MiMo 或 OpenAI 配置 API Key。</span>
               </div>
               <Button
                 size="sm"
@@ -259,17 +257,16 @@ export function TranscribeDialog({
                   onOpenSettings();
                 }}
               >
-                配置默认模型
+                去设置
               </Button>
             </div>
           ) : null}
 
           <section className="sp-transcribe-step">
             <header className="sp-transcribe-step__head">
-              <span className="sp-transcribe-step__num">01</span>
               <div>
                 <h3>选择录音</h3>
-                <p>MP3 / WAV / FLAC / OGG / M4A / AAC / WebM，推荐清晰的英文录音。</p>
+                <p>支持 MP3 / WAV / FLAC / OGG / M4A / AAC / WebM。</p>
               </div>
             </header>
             <div className={cn("sp-transcribe-file", filePath && "has-file")}>
@@ -281,7 +278,7 @@ export function TranscribeDialog({
                 <em>
                   {filePath
                     ? filePath
-                    : "从本机挑选一段已经录好的英语材料，或先保存到本机再选择。"}
+                    : "选择本机的一段英语录音。"}
                 </em>
               </span>
               <Button variant="secondary" icon={FolderOpen} onClick={() => void chooseFile()} disabled={busy}>
@@ -292,10 +289,9 @@ export function TranscribeDialog({
 
           <section className="sp-transcribe-step">
             <header className="sp-transcribe-step__head">
-              <span className="sp-transcribe-step__num">02</span>
               <div>
                 <h3>识别引擎</h3>
-                <p>识别与 TTS 合成互不影响：这里可以单独选择 ASR 供应商和模型。</p>
+                <p>可单独选择 ASR 供应商和模型，不影响 TTS。</p>
               </div>
             </header>
             <div className="sp-transcribe-providers" role="radiogroup" aria-label="ASR 供应商">
@@ -318,7 +314,7 @@ export function TranscribeDialog({
                       <strong>{item.name.replace(/ TTS.*/, "")}</strong>
                       <em>
                         <i className={`sp-dot ${ready ? "is-on" : "is-off"}`} />
-                        {ready ? "已配置" : "需要密钥"}
+                        {ready ? "已配置" : "未配置"}
                       </em>
                     </span>
                     {active ? (
@@ -358,7 +354,7 @@ export function TranscribeDialog({
                     onClick={() => setPickerOpen(true)}
                     disabled={busy || !provider || !configured}
                   >
-                    <Cpu size={11} /> 从供应商请求 ASR 模型…
+                    <Cpu size={12} /> 获取 ASR 模型列表
                   </button>
                 </div>
               </Field>
@@ -397,10 +393,9 @@ export function TranscribeDialog({
 
           <section className="sp-transcribe-step">
             <header className="sp-transcribe-step__head">
-              <span className="sp-transcribe-step__num">03</span>
               <div>
                 <h3>校对与写入</h3>
-                <p>可以直接修改识别结果；写入时会按英文句末标点与换行切分成句。</p>
+                <p>识别结果按英文句末标点和换行分句，写入前可以直接修改。</p>
               </div>
             </header>
 
@@ -425,8 +420,8 @@ export function TranscribeDialog({
                 onChange={(event) => setText(event.target.value)}
                 placeholder={
                   busy
-                    ? "正在识别录音，请稍候…"
-                    : "识别结果会显示在这里。它会保留原句顺序，也可以在这里直接修改。"
+                    ? "正在识别录音…"
+                    : "识别出的文字会显示在这里，可直接修改。"
                 }
                 rows={6}
                 spellCheck={false}
@@ -435,7 +430,7 @@ export function TranscribeDialog({
               />
               {busy ? (
                 <span className="sp-transcribe-text__busy">
-                  <LoaderCircle size={14} className="sp-spin" /> 正在转写，请稍候…
+                  <LoaderCircle size={14} className="sp-spin" /> 正在转写…
                 </span>
               ) : null}
             </div>
@@ -445,7 +440,7 @@ export function TranscribeDialog({
                   ? `${sentences.length} 句 · ${wordCount} 个词`
                   : "还没有转写结果"}
               </span>
-              <span>写入后每一句都可以继续编辑、试听与调整停顿</span>
+              <span>写入后可继续编辑、试听和调整停顿</span>
             </div>
 
             <div className="sp-transcribe-destinations" role="radiogroup" aria-label="写入位置">
@@ -487,8 +482,7 @@ export function TranscribeDialog({
 
         <footer className="sp-transcribe__footer">
           <span>
-            <Sparkles size={12} />
-            识别结果只写入当前项目，不会自动合成音频。
+            只写入当前项目，不会自动合成。
           </span>
           <div>
             <Button variant="ghost" onClick={onClose} disabled={busy}>

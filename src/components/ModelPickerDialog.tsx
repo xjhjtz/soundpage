@@ -77,14 +77,14 @@ export function ModelPickerDialog({
       <div className="sp-model-picker">
         <header>
           <div>
-            <span className="sp-eyebrow">MODEL PICKER · {kindLabel} · 实时请求</span>
+            <span className="sp-eyebrow">{kindLabel} 模型</span>
             <h2 id="model-title">
-              选择 {provider.shortName} {isAsr ? "语音识别" : "TTS"} 模型
+              选择 {provider.shortName} {isAsr ? "识别" : "合成"}模型
             </h2>
             <p>
               {isAsr
-                ? "只列出支持录音转写的 ASR 模型；识别不到时会回退内置转写模型。"
-                : "只列出可识别的 TTS 模型，对话、向量、视觉与其他模型会自动隐藏；识别不到时会回退内置 TTS 模型。"}
+                ? "从供应商读取 ASR 模型；列表不全时自动补上内置条目。"
+                : "从供应商读取 TTS 模型，并补上内置条目，包括 Qwen-Audio-3.1。"}
             </p>
           </div>
           <button className="sp-dialog-close" onClick={onClose} aria-label="关闭模型选择">
@@ -110,12 +110,13 @@ export function ModelPickerDialog({
             {loading
               ? "正在向供应商请求模型…"
               : list?.source === "remote"
-                ? "来自供应商实时返回"
+                ? "实时列表 + 内置条目"
                 : "使用内置模型列表"}
             {!loading ? <span className="sp-model-picker__scope">仅 {kindLabel}</span> : null}
             {list?.models.length ? (
               <em>
                 {list.models.length} 个可用
+                {list.builtinAdded ? ` · 新增内置 ${list.builtinAdded} 个` : ""}
                 {hiddenCount > 0 ? ` · 已隐藏 ${hiddenCount} 个` : ""}
               </em>
             ) : null}
@@ -125,7 +126,7 @@ export function ModelPickerDialog({
           {!loading && hiddenCount > 0 && list?.source === "remote" ? (
             <p className="sp-model-picker__filter-note">
               <Filter size={11} />
-              已根据模型 capability 与名称识别，隐藏 {hiddenCount} 个非 {kindLabel} 模型。
+              已隐藏 {hiddenCount} 个非 {kindLabel} 模型。
             </p>
           ) : null}
 
@@ -157,20 +158,20 @@ export function ModelPickerDialog({
           {provider.id === "qwen" && !isAsr ? (
             <p className="sp-model-picker__note">
               Qwen-Audio-3.1 系列使用专属 workspace 域名；Base URL 请填
-              https://YOUR_WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com 这类地址，程序会拼上
-              /api/v1/services/audio/tts/SpeechSynthesizer。
+              https://YOUR_WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com 这类地址，填根地址或
+              /api/v1 均可，接口路径会自动补齐。
             </p>
           ) : null}
           {isAsr ? (
             <p className="sp-model-picker__note">
-              ASR 模型会随「录音转写」请求发送。浏览器预览使用内置示例，不会产生费用。
+              ASR 模型用于「录音转写」。浏览器预览不会请求供应商。
             </p>
           ) : null}
         </div>
 
         <footer>
           <Button variant="ghost" icon={RefreshCw} onClick={() => void load()} disabled={loading}>
-            重新请求
+            刷新列表
           </Button>
           <span className="sp-ssml-dialog__spacer" />
           <Button variant="ghost" onClick={onClose}>

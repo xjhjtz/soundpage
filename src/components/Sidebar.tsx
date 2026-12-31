@@ -156,7 +156,7 @@ export function Sidebar({
             <strong>{provider?.name ?? "Microsoft Edge TTS"}</strong>
             <span>
               <i className={`sp-dot ${configured ? "is-on" : "is-off"}`} />
-              {configured ? "连接已就绪" : "等待配置密钥"}
+              {configured ? "已就绪" : "未配置密钥"}
             </span>
           </span>
         </div>

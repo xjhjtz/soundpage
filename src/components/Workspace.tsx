@@ -15,7 +15,14 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { audioUrl, chooseAudioFile, previewBuiltinMusic } from "../lib/api";
+import {
+  audioUrl,
+  chooseAudioFile,
+  importPromptAudio,
+  isDesktop,
+  previewBuiltinMusic,
+} from "../lib/api";
+import { formatTextSmart } from "../lib/formatService";
 import type {
   AppSettings,
   IntroMusic,
@@ -99,11 +106,16 @@ export function Workspace({
   const [importOpen, setImportOpen] = useState(false);
   const [lineVoiceId, setLineVoiceId] = useState<string | null>(null);
   const [trimLineId, setTrimLineId] = useState<string | null>(null);
+  const [formattingLineId, setFormattingLineId] = useState<string | null>(null);
+  const [previewingPromptId, setPreviewingPromptId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [draftTitle, setDraftTitle] = useState(project.title);
   const previewAudio = useRef<HTMLAudioElement | null>(null);
   const previewSeq = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const formatSeq = useRef(new Map<string, number>());
 
   useEffect(() => {
     setActiveLineId(project.lines[0]?.id ?? null);
@@ -113,6 +125,8 @@ export function Workspace({
     setLineVoiceId(null);
     setTrimLineId(null);
     setTranscribeOpen(false);
+    setFormattingLineId(null);
+    setPreviewingPromptId(null);
   }, [project.id]);
 
   const commitRename = () => {
@@ -129,6 +143,7 @@ export function Workspace({
     previewAudio.current = null;
     setPreviewing(false);
     setPreviewingId(null);
+    setPreviewingPromptId(null);
   };
 
   useEffect(() => {
@@ -151,6 +166,109 @@ export function Workspace({
       ...project,
       lines: project.lines.map((line) => (line.id === id ? { ...line, ...patch } : line)),
     });
+  };
+
+  const formatLine = async (id: string) => {
+    if (!settings.formatting?.enabled || rendering) return;
+    const line = projectRef.current.lines.find((item) => item.id === id);
+    if (!line || !line.text.trim() || line.ssml?.length) return;
+    const raw = line.text;
+    const seq = (formatSeq.current.get(id) ?? 0) + 1;
+    formatSeq.current.set(id, seq);
+    setFormattingLineId(id);
+    try {
+      const result = await formatTextSmart(raw, settings);
+      if (formatSeq.current.get(id) !== seq) return;
+      const latestProject = projectRef.current;
+      const latestLine = latestProject.lines.find((item) => item.id === id);
+      if (!latestLine || latestLine.text !== raw) return;
+      if (result.aiError) {
+        showToast(`已使用本地规则；AI 兜底未执行：${result.aiError}`, "default");
+      }
+      if (!result.text || result.text === raw) return;
+      const next: Project = {
+        ...latestProject,
+        lines: latestProject.lines.map((item) =>
+          item.id === id ? { ...item, text: result.text } : item,
+        ),
+      };
+      projectRef.current = next;
+      onProjectChange(next);
+      if (result.engine === "ai") {
+        showToast("已用 AI 整理本句。", "success");
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      if (formatSeq.current.get(id) === seq) {
+        setFormattingLineId((current) => (current === id ? null : current));
+      }
+    }
+  };
+
+  const pickPrompt = async (id: string) => {
+    try {
+      const path = await chooseAudioFile();
+      if (!path) {
+        if (!isDesktop) {
+          showToast("导入提示音频需要在桌面端使用。", "default");
+        }
+        return;
+      }
+      const imported = await importPromptAudio(projectRef.current.id, path);
+      const latestProject = projectRef.current;
+      if (!latestProject.lines.some((line) => line.id === id)) return;
+      const next: Project = {
+        ...latestProject,
+        lines: latestProject.lines.map((line) =>
+          line.id === id
+            ? {
+                ...line,
+                promptAudio: {
+                  path: imported.path,
+                  name: imported.name,
+                  durationMs: imported.durationMs,
+                  gainDb: 0,
+                },
+              }
+            : line,
+        ),
+      };
+      projectRef.current = next;
+      onProjectChange(next);
+      showToast(`已插入提示音频《${imported.name}》。`, "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), "error");
+    }
+  };
+
+  const removePrompt = (id: string) => {
+    const latestProject = projectRef.current;
+    if (!latestProject.lines.some((line) => line.id === id && line.promptAudio)) return;
+    if (previewingPromptId === id) stopPreview();
+    const next: Project = {
+      ...latestProject,
+      lines: latestProject.lines.map((line) =>
+        line.id === id ? { ...line, promptAudio: null } : line,
+      ),
+    };
+    projectRef.current = next;
+    onProjectChange(next);
+  };
+
+  const previewPrompt = async (id: string) => {
+    if (previewingPromptId === id) {
+      stopPreview();
+      return;
+    }
+    const line = projectRef.current.lines.find((item) => item.id === id);
+    const prompt = line?.promptAudio;
+    if (!prompt) return;
+    const seq = ++previewSeq.current;
+    setPreviewingPromptId(id);
+    setPreviewingId(null);
+    await playPreview(audioUrl(prompt.path), `提示音频《${prompt.name}》`);
+    if (seq !== previewSeq.current) setPreviewingPromptId(null);
   };
 
   const insertLineAfter = (id: string | null, requestedSpeaker?: Speaker) => {
@@ -261,10 +379,12 @@ export function Workspace({
     audio.addEventListener("ended", () => {
       setPreviewingId(null);
       setPreviewing(false);
+      setPreviewingPromptId(null);
     });
     audio.addEventListener("error", () => {
       setPreviewingId(null);
       setPreviewing(false);
+      setPreviewingPromptId(null);
       showToast("这段音频无法播放，请重新生成。", "error");
     });
     if (endSec !== undefined) {
@@ -625,9 +745,7 @@ export function Workspace({
 
             <div className="sp-editor-toolbar">
               <div className="sp-editor-toolbar__left">
-                <span className="sp-script-label">
-                  <span>SCRIPT</span> 台词编排
-                </span>
+                <span className="sp-script-label">台词</span>
                 <span className="sp-script-count">{project.lines.length.toString().padStart(2, "0")}</span>
               </div>
               <div className="sp-editor-toolbar__right">
@@ -698,10 +816,16 @@ export function Workspace({
                   ?.scrollIntoView({ behavior: "smooth", block: "center" });
               }}
               onSetAllPauses={setAllPauses}
+              formattingLineId={formattingLineId}
+              previewingPromptId={previewingPromptId}
+              onFormatLine={(id) => void formatLine(id)}
+              onPickPrompt={(id) => void pickPrompt(id)}
+              onPreviewPrompt={(id) => void previewPrompt(id)}
+              onRemovePrompt={removePrompt}
             />
 
             <div className="sp-editor-end">
-              <span>END OF SCRIPT</span>
+              <span>脚本结束</span>
               <span>结尾留白 {(project.settings.tailMs / 1000).toFixed(1)} 秒</span>
             </div>
           </div>

@@ -192,7 +192,7 @@ export function LineTrimDialog({
       <div className="sp-trim">
         <header className="sp-trim__header">
           <div>
-            <span className="sp-eyebrow">EDGE TRIM · 第 {String(project.lines.findIndex((item) => item.id === line.id) + 1).padStart(2, "0")} 句</span>
+            <span className="sp-eyebrow">第 {String(project.lines.findIndex((item) => item.id === line.id) + 1).padStart(2, "0")} 句</span>
             <h2 id="trim-title">首尾静音</h2>
             <p>只裁掉句首和句尾的空白，保留句内标点与自然停顿。拖动波形两侧的把手微调。</p>
           </div>
