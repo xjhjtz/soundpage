@@ -47,8 +47,9 @@
 - 浏览器预览实测：默认关闭、开关保存、失焦整理、提示音频 UI、单一更新入口、主题切换持久化。
 - 接口实测：Qwen3-ASR-Flash 兼容模式与原生回退识别成功；DeepSeek `deepseek-chat` 兜底成功；当前配置的 MiMo 账户返回 402 余额不足。
 
-## 本地构建
+## 下载
 
 - `SoundPage_0.6.0_x64-setup.exe`：NSIS 安装包，使用本机已有 NSIS 工具链离线打包。
 - `SoundPage_0.6.0_x64-portable.zip`：便携版（`soundpage.exe`）。
-- 本版配置为只生成 NSIS，不生成 MSI，不需要 WiX；产物仅在本地，未推送或发布。
+- `SHA256SUMS.txt`：安装包、便携版与 zip 的校验值。
+- 本版只提供 NSIS 安装包，不提供 MSI，不需要 WiX。
